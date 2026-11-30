@@ -117,7 +117,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .wiz-enter { animation: none; } .prog-type-btn, .card, .ptype-go svg { transition: none; } }
     @media print {
-      header, #themeToggle, #generatePlanBtn, #printPlanBtn, #savePlanBtn, #generateStatus, #generateError, .no-print, #tabBuilder, #tabEasy, #tabZones, #tabWarmup, #tabMyPlans, #tabDevices, #tabSingle, #tabHuman { display: none !important; }
+      header, #themeToggle, #generatePlanBtn, #printPlanBtn, #savePlanBtn, #generateStatus, #generateError, .no-print, #tabBuilder, #tabEasy, #tabZones, #tabWarmup, #tabMyPlans, #tabDevices, #tabSingle, #tabGym, #tabHuman { display: none !important; }
       #planOutput, #speedAdaptOutput, #beginnerPlanOutput, #ultraPlanOutput { display: block !important; }
       body { background: white !important; color: black !important; }
     }
@@ -125,7 +125,8 @@
     /* Phones/tablets: 6-column grid so every row fills edge to edge (3 tabs, 3 tabs, then 1 + 1 wide) */
     #mainNav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     #mainNav .tab-btn { grid-column: span 2; }
-    #mainNav #tabHuman { grid-column: span 4; width: 100%; }
+    #mainNav #tabMyPlans, #mainNav #tabDevices { grid-column: span 3; }
+    #mainNav #tabHuman { grid-column: span 6; width: 100%; }
     @media (min-width: 1024px) { #mainNav #tabHuman { grid-column: auto; width: auto; } #mainNav .tab-btn { grid-column: auto; } }
     /* Human body & running page */
     .hb-sub summary::-webkit-details-marker { display: none; }
@@ -157,6 +158,7 @@
       <nav id="mainNav" class="flex flex-wrap rounded-xl border border-white/25 overflow-hidden text-xs sm:text-sm bg-white/10 backdrop-blur-sm w-full">
         <button type="button" id="tabBuilder" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium bg-white text-brand-800 text-center">Race Plan</button>
         <button type="button" id="tabSingle" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Single Workout</button>
+        <button type="button" id="tabGym" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Gym Plan</button>
         <button type="button" id="tabEasy" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Easy Pace</button>
         <button type="button" id="tabZones" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Training Zones</button>
         <button type="button" id="tabWarmup" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Warm-Up</button>
@@ -1110,6 +1112,15 @@
     </section>
   </main>
 
+
+  <!-- GYM PLAN VIEW -->
+  <main id="viewGym" class="max-w-4xl mx-auto px-4 py-8 hidden">
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold">Gym Plan</h2>
+      <p class="text-gray-600 dark:text-gray-300 mt-1">Build a 12-week strength block around your week. Choose your equipment, days and split, then save it to My Plans to log your weights.</p>
+    </div>
+    <div id="gymRoot"></div>
+  </main>
 
   <!-- WARM-UP & COOL-DOWN VIEW -->
   <!-- TRAINING ZONES VIEW -->
@@ -4803,6 +4814,8 @@
       const warmup = document.getElementById("viewWarmup");
       const zones = document.getElementById("viewZones");
       const tabZ = document.getElementById("tabZones");
+      const gymV = document.getElementById("viewGym");
+      const tabG = document.getElementById("tabGym");
       const human = document.getElementById("viewHuman");
       const tabH = document.getElementById("tabHuman");
       const tabB = document.getElementById("tabBuilder");
@@ -4822,6 +4835,8 @@
       if (warmup) warmup.classList.add("hidden");
       if (zones) zones.classList.add("hidden");
       if (tabZ) tabZ.className = inactive;
+      if (gymV) gymV.classList.add("hidden");
+      if (tabG) tabG.className = inactive;
       if (human) human.classList.add("hidden");
       if (tabH) tabH.className = inactive;
       tabB.className = inactive;
@@ -4853,6 +4868,11 @@
         if (zones) zones.classList.remove("hidden");
         if (tabZ) tabZ.className = active;
         renderZones();
+        window.scrollTo({ top: 0 });
+      } else if (tab === "gym") {
+        if (gymV) gymV.classList.remove("hidden");
+        if (tabG) tabG.className = active;
+        if (window.renderGym) window.renderGym();
         window.scrollTo({ top: 0 });
       } else if (tab === "warmup") {
         if (warmup) warmup.classList.remove("hidden");
@@ -5011,6 +5031,7 @@
     document.getElementById("tabSingle")?.addEventListener("click", () => switchTab("single"));
     document.getElementById("tabEasy")?.addEventListener("click", () => switchTab("easy"));
     document.getElementById("tabZones")?.addEventListener("click", () => switchTab("zones"));
+    document.getElementById("tabGym")?.addEventListener("click", () => switchTab("gym"));
     document.getElementById("zonesToEasyLink")?.addEventListener("click", ev => { ev.preventDefault(); switchTab("easy"); window.scrollTo({ top: 0 }); });
     document.getElementById("tabWarmup")?.addEventListener("click", () => switchTab("warmup"));
     document.getElementById("tabHuman")?.addEventListener("click", () => switchTab("human"));
@@ -6481,6 +6502,10 @@
     }
 
     function renderMyPlansList() {
+      renderRunPlansList();
+      if (window.__gymMy) window.__gymMy.append();
+    }
+    function renderRunPlansList() {
       const list = document.getElementById("myPlansList");
       const active = document.getElementById("activePlanView");
       active.classList.add("hidden");
@@ -7199,9 +7224,505 @@
       if (isIos()) showInstallBanner("ios");
     }, 4000);
 
+  // ===== GYM PLAN: 12-week strength block with weight logging =====
+  (function GymModule() {
+    const K_PLAN = "mrGymPlan", K_LOG = "mrGymLog", K_WEEK = "mrGymWeek";
+    const DAYN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const DAYF = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const MUSCLES = ["quads", "hamstrings", "glutes", "chest", "back", "shoulders", "biceps", "triceps", "calves", "core"];
+    const MLABEL = { quads: "Quads", hamstrings: "Hamstrings", glutes: "Glutes", chest: "Chest", back: "Back", shoulders: "Shoulders", biceps: "Biceps", triceps: "Triceps", calves: "Calves", core: "Core" };
+
+    const rd = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+    const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    // ---------- Exercise library: slot -> exercises, best first. eq = gear needed ("K|D" = either) ----------
+    const X = (n, eq, m, extra) => Object.assign({ n, eq, m }, extra || {});
+    const LIBX = {
+      power: [X("Kettlebell swing", ["K"], []), X("Dumbbell jump squat", ["D"], []), X("Box jump", [], []), X("Squat jump", [], []), X("Broad jump", [], []), X("Kettlebell clean", ["K"], []), X("Dumbbell snatch", ["D"], [])],
+      squat: [X("Back squat", ["B"], ["quads", "glutes"]), X("Leg press", ["M"], ["quads", "glutes"]), X("Goblet squat", ["K|D"], ["quads", "glutes"]), X("Front squat", ["B"], ["quads", "glutes"]), X("Hack squat", ["M"], ["quads", "glutes"]), X("Double-kettlebell front squat", ["K"], ["quads", "glutes"]), X("Tempo squat (3 sec down)", [], ["quads", "glutes"]), X("Pause squat (2 sec at bottom)", [], ["quads", "glutes"]), X("Cossack squat", [], ["quads", "glutes"])],
+      hinge: [X("Romanian deadlift", ["B"], ["hamstrings", "glutes"]), X("Dumbbell Romanian deadlift", ["D"], ["hamstrings", "glutes"]), X("Kettlebell Romanian deadlift", ["K"], ["hamstrings", "glutes"]), X("Conventional deadlift", ["B"], ["hamstrings", "glutes"]), X("Kettlebell deadlift", ["K"], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings", "glutes"]), X("Good morning (bodyweight)", [], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
+      lunge: [X("Dumbbell rear-foot elevated split squat", ["D"], ["quads", "glutes"]), X("Barbell reverse lunge", ["B"], ["quads", "glutes"]), X("Goblet reverse lunge", ["K"], ["quads", "glutes"]), X("Dumbbell step-up", ["D"], ["quads", "glutes"]), X("Goblet step-up", ["K"], ["quads", "glutes"]), X("Dumbbell walking lunge", ["D"], ["quads", "glutes"]), X("Reverse lunge", [], ["quads", "glutes"]), X("Step-up (sturdy chair)", [], ["quads", "glutes"]), X("Bulgarian split squat (bodyweight)", [], ["quads", "glutes"])],
+      glute: [X("Barbell hip thrust", ["B", "N"], ["glutes", "hamstrings"]), X("Dumbbell hip thrust", ["D", "N"], ["glutes", "hamstrings"]), X("Kettlebell glute bridge", ["K"], ["glutes", "hamstrings"]), X("Dumbbell glute bridge", ["D"], ["glutes", "hamstrings"]), X("Glute bridge", [], ["glutes", "hamstrings"]), X("Single-leg glute bridge", [], ["glutes", "hamstrings"])],
+      ham: [X("Lying leg curl", ["M"], ["hamstrings"]), X("Seated leg curl", ["M"], ["hamstrings"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings"]), X("Kettlebell good morning", ["K"], ["hamstrings"]), X("Towel hamstring slide", [], ["hamstrings"]), X("Glute bridge walkout", [], ["hamstrings"])],
+      hpush: [X("Barbell bench press", ["B", "N"], ["chest", "triceps"]), X("Dumbbell bench press", ["D", "N"], ["chest", "triceps"]), X("Incline dumbbell press", ["D", "N"], ["chest", "triceps"]), X("Machine chest press", ["M"], ["chest", "triceps"]), X("Dumbbell floor press", ["D"], ["chest", "triceps"]), X("Kettlebell floor press", ["K"], ["chest", "triceps"]), X("Push-up", [], ["chest", "triceps"]), X("Feet-elevated push-up", [], ["chest", "triceps"]), X("Wide push-up", [], ["chest", "triceps"])],
+      vpush: [X("Standing overhead press", ["B"], ["shoulders", "triceps"]), X("Dumbbell shoulder press", ["D"], ["shoulders", "triceps"]), X("Seated machine shoulder press", ["M"], ["shoulders", "triceps"]), X("Half-kneeling kettlebell press", ["K"], ["shoulders", "triceps"]), X("Arnold press", ["D"], ["shoulders", "triceps"]), X("Pike push-up", [], ["shoulders", "triceps"]), X("Feet-elevated pike push-up", [], ["shoulders", "triceps"])],
+      hpull: [X("Barbell row", ["B"], ["back", "biceps"]), X("Seated cable row", ["M"], ["back", "biceps"]), X("One-arm dumbbell row", ["D"], ["back", "biceps"]), X("Chest-supported dumbbell row", ["D", "N"], ["back", "biceps"]), X("One-arm kettlebell row", ["K"], ["back", "biceps"]), X("Inverted row (sturdy table or bar)", [], ["back", "biceps"]), X("Feet-elevated inverted row", [], ["back", "biceps"])],
+      vpull: [X("Pull-up (assisted if needed)", ["P"], ["back", "biceps"]), X("Lat pulldown", ["M"], ["back", "biceps"]), X("Neutral-grip pulldown", ["M"], ["back", "biceps"]), X("Dumbbell pullover", ["D"], ["back", "chest"]), X("Kettlebell high pull", ["K"], ["back", "shoulders"]), X("Prone Y raise", [], ["back", "shoulders"]), X("Reverse snow angel", [], ["back", "shoulders"])],
+      core: [X("Pallof press", ["M"], ["core"], { u: "reps", r: "10–12 / side" }), X("Suitcase carry", ["K|D"], ["core"], { u: "sec", r: "30–40 sec / side" }), X("Plank", [], ["core"], { u: "sec", r: "30–45 sec" }), X("Dead bug", [], ["core"], { u: "reps", r: "8–10 / side" }), X("Cable woodchop", ["M"], ["core"], { u: "reps", r: "10–12 / side" }), X("Dumbbell woodchop", ["D"], ["core"], { u: "reps", r: "10–12 / side" }), X("Side plank", [], ["core"], { u: "sec", r: "20–30 sec / side" }), X("Kettlebell Russian twist", ["K"], ["core"], { u: "reps", r: "10–12 / side" })],
+      bi: [X("Dumbbell curl", ["D"], ["biceps"]), X("Barbell curl", ["B"], ["biceps"]), X("Cable curl", ["M"], ["biceps"]), X("Kettlebell curl", ["K"], ["biceps"]), X("Underhand inverted row", [], ["biceps"]), X("Towel isometric curl (hold)", [], ["biceps"], { u: "sec", r: "20–30 sec" })],
+      tri: [X("Cable triceps pushdown", ["M"], ["triceps"]), X("Overhead dumbbell triceps extension", ["D"], ["triceps"]), X("Kettlebell overhead triceps extension", ["K"], ["triceps"]), X("Dumbbell skull crusher", ["D", "N"], ["triceps"]), X("Close-grip push-up", [], ["triceps"]), X("Bench dip", ["N"], ["triceps"])],
+      delt: [X("Dumbbell lateral raise", ["D"], ["shoulders"]), X("Cable lateral raise", ["M"], ["shoulders"]), X("Kettlebell halo", ["K"], ["shoulders"]), X("Prone Y raise with pause", [], ["shoulders"])],
+      calf: [X("Machine calf raise", ["M"], ["calves"]), X("Standing dumbbell calf raise", ["D"], ["calves"]), X("Single-leg calf raise (holding a kettlebell)", ["K"], ["calves"]), X("Single-leg calf raise (on a step)", [], ["calves"]), X("Slow calf raise (3 sec down)", [], ["calves"])]
+    };
+    const EQ = { B: ["Barbell", "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100"], D: ["Dumbbells", "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"], K: ["Kettlebell", "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200"], M: ["Machine / cable", "bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200"], N: ["Bench", "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"], P: ["Pull-up bar", "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200"], W: ["Bodyweight", "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"] };
+    const EQ_ORDER = ["B", "D", "K", "M", "N", "P"];
+    const EQ_PRESETS = { gym: ["B", "D", "K", "M", "N", "P"], dumbbell: ["D", "N"], kettlebell: ["K"], bodyweight: [] };
+    // Old saved plans stored one of four equipment names. Turn those into the new list.
+    const availOf = p => Array.isArray(p.eq) ? p.eq : (EQ_PRESETS[p.equip] || []);
+    const tokenOk = (t, av) => t.split("|").some(x => av.includes(x));
+    const exOk = (ex, av) => ex.eq.every(t => tokenOk(t, av));
+    const resolveEq = (ex, av) => ex.eq.map(t => t.split("|").find(x => av.includes(x)));
+    const MAIN_SLOTS = ["squat", "hinge", "lunge", "hpush", "vpush", "hpull", "vpull"];
+    const S = (s, i) => ({ s, i: i || 0 });
+    function poolFor(slot, av) {
+      const all = LIBX[slot].filter(e => exOk(e, av));
+      const geared = all.filter(e => e.eq.length);
+      return (slot !== "core" && slot !== "bi" && geared.length >= 2) ? geared : all;
+    }
+
+    // ---------- Session templates ----------
+    const KINDS = {
+      full: { label: "Full Body", v: [
+        [S("power"), S("squat", 0), S("hpush", 0), S("hpull", 0), S("glute"), S("core", 0)],
+        [S("power"), S("hinge", 0), S("vpush"), S("vpull", 0), S("lunge", 0), S("core", 1)],
+        [S("squat", 1), S("hpush", 1), S("hpull", 1), S("ham"), S("delt"), S("core", 0)]] },
+      upper: { label: "Upper Body", v: [
+        [S("hpush", 0), S("hpull", 0), S("vpush"), S("vpull", 0), S("bi"), S("tri")],
+        [S("hpush", 1), S("hpull", 1), S("vpush"), S("vpull", 1), S("delt"), S("core", 0)]] },
+      lower: { label: "Lower Body", v: [
+        [S("power"), S("squat", 0), S("hinge", 0), S("lunge", 0), S("calf"), S("core", 0)],
+        [S("power"), S("hinge", 1), S("squat", 1), S("lunge", 1), S("glute"), S("ham"), S("calf")]] },
+      push: { label: "Push", v: [[S("hpush", 0), S("vpush"), S("hpush", 1), S("delt"), S("tri")]] },
+      pull: { label: "Pull", v: [[S("hpull", 0), S("vpull", 0), S("hpull", 1), S("vpull", 1), S("bi"), S("core", 0)]] },
+      legs: { label: "Legs", v: [
+        [S("power"), S("squat", 0), S("hinge", 0), S("lunge", 0), S("ham"), S("calf")],
+        [S("power"), S("hinge", 1), S("squat", 1), S("lunge", 1), S("glute"), S("calf")]] }
+    };
+    const SPLITS = {
+      full: { label: "Full body", days: [2, 3, 4], note: "Every session trains the whole body. The most forgiving if you miss a day.", fixed: { 2: ["full", "full"], 3: ["full", "full", "full"], 4: ["full", "full", "full", "full"] } },
+      upperlower: { label: "Upper / lower", days: [3, 4, 5, 6], note: "Alternate upper and lower sessions. Odd numbers of days rotate week to week.", cycle: ["upper", "lower"] },
+      hybrid: { label: "Hybrid (2 full body + upper/lower)", days: [4], note: "Two full-body days plus an upper day and a lower day. A good hedge against missed sessions.", fixed: { 4: ["full", "upper", "lower", "full"] } },
+      ppl: { label: "Push / pull / legs", days: [3, 4, 5, 6], note: "Best with 3 or 6 days. For people who are consistent and enjoy longer lifting weeks.", cycle: ["push", "pull", "legs"] },
+      lowerdom: { label: "Lower-body emphasis", days: [2, 3, 4, 5], note: "More leg and glute work, with upper body kept in. Not ideal if you run hard on most days.", fixed: { 2: ["lower", "upper"], 3: ["lower", "upper", "lower"], 4: ["lower", "upper", "lower", "full"], 5: ["lower", "upper", "lower", "upper", "lower"] } },
+      upperdom: { label: "Upper-body emphasis", days: [2, 3, 4, 5], note: "More chest, back and shoulder work, with legs kept in so nothing gets neglected.", fixed: { 2: ["upper", "lower"], 3: ["upper", "lower", "upper"], 4: ["upper", "lower", "upper", "full"], 5: ["upper", "lower", "upper", "lower", "upper"] } }
+    };
+    function recommend(n) {
+      return ({ 2: { split: "full", text: "2 days a week: full-body sessions work best." },
+        3: { split: "full", text: "3 days a week: full body is recommended. A missed day only costs you 2–3 days off any muscle." },
+        4: { split: "upperlower", text: "4 days a week: upper/lower is recommended. The hybrid is a good alternative." },
+        5: { split: "upperlower", text: "5 days a week: only if you recover well and your schedule is steady. Upper/lower is recommended." },
+        6: { split: "ppl", text: "6 days a week: push/pull/legs, for experienced lifters. Recovery matters, so watch your sleep." } }[n]) || null;
+    }
+    const kindsForWeek = (split, n, w) => {
+      const sp = SPLITS[split];
+      if (sp.fixed) return (sp.fixed[n] || sp.fixed[sp.days[0]]).slice();
+      const out = []; for (let i = 0; i < n; i++) out.push(sp.cycle[(w * n + i) % sp.cycle.length]); return out;
+    };
+
+    // ---------- Prescription ----------
+    function roleOf(w) { return w === 6 || w === 12 ? "deload" : w === 1 ? "start" : w === 7 ? "newblock" : "build"; }
+    function presc(p, cls, ex, role) {
+      const bw = ex.kind === "bw", light = ex.kind === "light";
+      let sets, reps, rest, restS;
+      if (cls === "power") { sets = p.exp === "beginner" ? 2 : 3; reps = "3–5 fast reps"; rest = "2 min"; restS = 120; }
+      else if (cls === "main") {
+        if (p.goal === "strength") { sets = p.exp === "beginner" ? 3 : p.exp === "advanced" ? 5 : 4; reps = bw ? "6–10 (slow, hard)" : light ? "5–8" : "3–5"; rest = bw ? "2 min" : "3–4 min"; restS = bw ? 120 : 210; }
+        else if (p.goal === "muscle") { sets = p.exp === "beginner" ? 3 : 4; reps = bw ? "10–20" : "8–12"; rest = "90 s"; restS = 90; }
+        else { sets = p.exp === "beginner" ? 3 : 4; reps = bw ? "8–15" : light ? "6–10" : "5–8"; rest = "2 min"; restS = 120; }
+      } else {
+        if (ex.u) { sets = p.exp === "beginner" ? 2 : 3; reps = ex.r; rest = "60 s"; restS = 60; }
+        else if (p.goal === "strength") { sets = p.exp === "beginner" ? 2 : 3; reps = bw ? "10–15" : "8–10"; rest = "90 s"; restS = 90; }
+        else if (p.goal === "muscle") { sets = p.exp === "beginner" ? 2 : p.exp === "advanced" ? 4 : 3; reps = bw ? "12–20" : "10–15"; rest = "60–90 s"; restS = 75; }
+        else { sets = p.exp === "beginner" ? 2 : 3; reps = bw ? "10–20" : "10–12"; rest = "75 s"; restS = 75; }
+      }
+      if (p.runner && p.runner.on && cls === "main" && ["squat", "hinge", "lunge"].includes(ex._slot)) sets = Math.max(2, sets - 1);
+      if (role === "deload") sets = Math.max(1, Math.ceil(sets / 2));
+      return { sets, reps, rest, restS };
+    }
+
+    // ---------- Build the whole block from the saved choices ----------
+    function buildPlan(p) {
+      const av = availOf(p), pools = {};
+      Object.keys(LIBX).forEach(k => pools[k] = poolFor(k, av));
+      const weeks = [], n = p.days.length;
+      for (let w = 1; w <= 12; w++) {
+        const role = roleOf(w), block2 = w >= 7;
+        const kinds = kindsForWeek(p.split, n, w - 1), seen = {};
+        const sessions = kinds.map((kind, si) => {
+          const variants = KINDS[kind].v;
+          const vi = (seen[kind] = (seen[kind] || 0) + 1) - 1;
+          const tpl = variants[vi % variants.length], used = {}, exs = [];
+          tpl.forEach(sp => {
+            const pool = pools[sp.s], len = pool.length;
+            let base = pool[sp.i % len], pick = null;
+            for (let k = 0; k < len; k++) { const c = pool[(sp.i + (block2 ? 1 : 0) + k) % len]; if (!used[c.n]) { pick = c; break; } }
+            if (!pick) return;
+            used[pick.n] = 1;
+            const cls = sp.s === "power" ? "power" : MAIN_SLOTS.includes(sp.s) ? "main" : "acc";
+            const res = resolveEq(pick, av);
+            const kind2 = res.some(t => t === "B" || t === "M") ? "heavy" : res.some(t => t === "D" || t === "K") ? "light" : "bw";
+            const ex = Object.assign({}, pick, { _slot: sp.s, kind: kind2 });
+            const pr = presc(p, cls, ex, role);
+            exs.push({ x: sp.s + "#" + (sp.i % len), slot: sp.s, cls, name: pick.n, prevName: base.n, m: pick.m, unit: pick.u || "reps", kind: kind2, gear: res, sets: pr.sets, reps: pr.reps, rest: pr.rest, restS: pr.restS });
+          });
+          return { si, day: p.days[si], kind, title: KINDS[kind].label, exs };
+        });
+        weeks.push({ w, role, sessions });
+      }
+      return weeks;
+    }
+    const sessionMinutes = (exs, shortMode, goal) => {
+      let sec = 8 * 60;
+      exs.forEach(e => { const sets = shortMode ? shortSets(e, goal) : e.sets; const rest = shortMode && goal === "muscle" ? 50 : e.restS; sec += sets * (40 + rest); });
+      return Math.max(20, Math.round(sec / 60 / 5) * 5);
+    };
+    function shortSets(e, goal) { return goal === "muscle" ? e.sets : Math.max(1, Math.ceil(e.sets / 2)); }
+
+    // weekly direct sets per muscle (secondary counts half)
+    function weekSets(sessions, shortFlags, goal, w) {
+      const t = {}; MUSCLES.forEach(m => t[m] = 0);
+      const freq = {}; MUSCLES.forEach(m => freq[m] = 0);
+      sessions.forEach(s => {
+        const sh = shortFlags && shortFlags[w + "|" + s.si];
+        const hit = {};
+        s.exs.forEach(e => {
+          const sets = sh ? shortSets(e, goal) : e.sets;
+          if (e.m[0]) { t[e.m[0]] += sets; hit[e.m[0]] = 1; }
+          if (e.m[1]) { t[e.m[1]] += sets * 0.5; }
+        });
+        Object.keys(hit).forEach(m => freq[m]++);
+      });
+      return { t, freq };
+    }
+
+    // ---------- State ----------
+    // Draft = the plan being built/previewed in the Gym tab (overview only, no logging).
+    // Saved plans live in My Plans, and that is the only place weights and reps are logged.
+    const K_SAVED = "mrGymSaved";
+    const loadSaved = () => { const a = rd(K_SAVED); return Array.isArray(a) ? a : []; };
+    const persistSaved = a => wr(K_SAVED, a);
+    const state = { plan: rd(K_PLAN), week: 1, built: null, short: {}, mode: "builder", savedId: null };
+    const track = { sp: null, built: null, week: 1, short: {} };
+    const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "N", "P"], days: [0, 2, 4], split: "full", runner: false, longDay: 6, unit: "kg" };
+    if (state.plan) { state.mode = "plan"; state.built = buildPlan(state.plan); }
+    const root = () => document.getElementById("gymRoot");
+    const GOALN = { strength: "Strength & power", muscle: "Muscle size", balanced: "Balanced" };
+    const eqLabel = p => { const av = availOf(p); return av.length ? EQ_ORDER.filter(k => av.includes(k) && k !== "N").map(k => EQ[k][0]).join(", ") || "Bench only" : "Bodyweight only"; };
+    const gearBadges = gear => (gear.length ? gear : ["W"]).map(k => `<span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${EQ[k][1]}">${EQ[k][0]}</span>`).join(" ");
+    const summaryOf = p => GOALN[p.goal] + " · " + eqLabel(p) + " · " + SPLITS[p.split].label + " · " + p.days.map(d => DAYN[d]).join(", ");
+
+    // ---------- Suggestions from the log (My Plans only) ----------
+    function repLow(reps) { const m = String(reps).match(/\d+/); return m ? parseInt(m[0], 10) : 1; }
+    function stepFor(p, e) { const heavy = e.kind === "heavy"; return p.unit === "lb" ? (heavy ? 5 : 2) : (heavy ? 2.5 : 1); }
+    function lastRecord(log, x, w) {
+      let best = null;
+      Object.keys(log).forEach(k => {
+        const r = log[k]; const kw = parseInt(k.split("|")[0], 10);
+        if (r.x === x && kw < w && r.sets.some(s => (s.w > 0) || (s.r > 0))) { if (!best || kw > best.w) best = { w: kw, rec: r }; }
+      });
+      return best;
+    }
+    function suggest(p, w, e, role, log) {
+      const bw = e.kind === "bw" || e.unit !== "reps";
+      const last = lastRecord(log, e.x, w);
+      if (e.cls === "power") return "Jump or move as fast as you can. Stop each set when speed drops.";
+      if (!last) return role === "start" || w === 1 ? "Pick a weight that leaves 2–3 reps in reserve. This week sets your starting loads." : "Start with a weight that leaves 2 reps in reserve.";
+      const sets = last.rec.sets.filter(s => s.r > 0 || s.w > 0);
+      const lo = repLow(e.reps);
+      if (bw && !(sets.some(s => s.w > 0))) {
+        const sum = sets.map(s => s.r).join(", ");
+        if (role === "deload") return "Deload: last time " + sum + " reps. Do about half the sets with easy reps.";
+        return "Last time (week " + last.w + "): " + sum + " reps. Aim for 1–2 more reps per set, or slow the lowering to 3 seconds.";
+      }
+      const W = Math.max.apply(null, sets.map(s => s.w || 0));
+      const hit = sets.every(s => !(s.w > 0) || (s.r || 0) >= lo);
+      const step = stepFor(p, e);
+      const rnd = x => Math.max(step, Math.round(x / step) * step);
+      const u = p.unit;
+      if (role === "deload") return "Deload: use about " + rnd(W * 0.9) + " " + u + " (10% lighter than " + W + " " + u + ").";
+      if (e.name !== e.prevName && w >= 7 && last.w <= 6) return "New variation: start about " + rnd(W * 0.9) + " " + u + " (10% lighter than your " + W + " " + u + ").";
+      if (hit) { const up = Math.max(W + step, rnd(W * 1.04)); return "Last time " + W + " " + u + " (week " + last.w + "). Try " + up + " " + u + " (about +4%)."; }
+      return "Last time " + W + " " + u + " (week " + last.w + "), but not every set hit " + lo + " reps. Repeat " + W + " " + u + " and aim for all reps.";
+    }
+
+    // ---------- Rendering ----------
+    const chipOn = "bg-brand-700 text-white border-brand-700";
+    const chipOff = "bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border-gray-300 dark:border-gray-700 hover:border-brand-500";
+    const chip = (on, attrs, label, sub) => `<button type="button" ${attrs} class="px-3 py-2 rounded-xl border text-sm font-medium text-left ${on ? chipOn : chipOff}" aria-pressed="${on}">${label}${sub ? `<span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${sub}</span>` : ""}</button>`;
+    const card = "bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 sm:p-6 mb-4";
+    const label = t => `<div class="text-sm font-semibold mb-2">${t}</div>`;
+
+    function renderBuilder() {
+      const n = gb.days.length;
+      const rec = recommend(n);
+      const avail = Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n));
+      if (!avail.includes(gb.split)) gb.split = rec && avail.includes(rec.split) ? rec.split : (avail[0] || "full");
+      const goals = [["strength", "Strength & power", "Heavy, low reps, long rests"], ["muscle", "Muscle size", "Moderate reps, close to failure"], ["balanced", "Balanced", "A mix of strength and size"]];
+      const exps = [["beginner", "New to lifting"], ["intermediate", "Some experience"], ["advanced", "Experienced"]];
+            const eqBtns = [["B", "Barbell & rack"], ["D", "Dumbbells"], ["K", "Kettlebells"], ["M", "Cables & machines"], ["N", "Bench"], ["P", "Pull-up bar"]];
+      const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+      const presets = [["gym", "Full gym"], ["dumbbell", "Dumbbells only"], ["kettlebell", "Kettlebells only"], ["bodyweight", "Bodyweight only"]];
+      let h = `<section class="${card}">${label("1. What equipment do you have access to?")}
+        <p class="text-xs text-gray-500 mb-3">Tap everything you can use. I will build the plan around it and label each exercise with the gear it needs. Bodyweight exercises are always included.</p>
+        <div class="flex flex-wrap gap-2 mb-3"><span class="text-xs text-gray-500 self-center">Quick pick:</span>${presets.map(g => chip(same(gb.eq, EQ_PRESETS[g[0]]), `data-g="eqpreset" data-v="${g[0]}"`, g[1])).join("")}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${eqBtns.map(g => chip(gb.eq.includes(g[0]), `data-g="eq" data-v="${g[0]}"`, g[1])).join("")}</div>
+        <div class="flex flex-wrap gap-1.5 mt-3 items-center"><span class="text-xs text-gray-500">Using:</span>${gearBadges(gb.eq.filter(k => k !== "N").length ? EQ_ORDER.filter(k => gb.eq.includes(k)) : [])}</div></section>`;
+      h += `<section class="${card}">${label("2. What is your goal?")}<div class="grid sm:grid-cols-3 gap-2">${goals.map(g => chip(gb.goal === g[0], `data-g="goal" data-v="${g[0]}"`, g[1], g[2])).join("")}</div></section>`;
+      h += `<section class="${card}">${label("3. Your lifting experience")}<div class="grid sm:grid-cols-3 gap-2">${exps.map(g => chip(gb.exp === g[0], `data-g="exp" data-v="${g[0]}"`, g[1])).join("")}</div></section>`;
+      h += `<section class="${card}">${label("4. Pick your training days")}<div class="flex flex-wrap gap-2">${DAYN.map((d, i) => chip(gb.days.includes(i), `data-g="day" data-v="${i}"`, d)).join("")}</div>
+        <p class="text-sm mt-3 ${n >= 2 && n <= 6 ? "text-gray-600 dark:text-gray-300" : "text-red-600"}">${n < 2 ? "Pick at least 2 days." : n > 6 ? "Pick no more than 6 days. Everyone needs rest." : esc(rec.text)}</p></section>`;
+      h += `<section class="${card}">${label("5. Choose your split")}${n >= 2 && n <= 6 ? `<div class="grid sm:grid-cols-2 gap-2">${avail.map(k => chip(gb.split === k, `data-g="split" data-v="${k}"`, SPLITS[k].label + (rec && rec.split === k ? " · Recommended" : ""), SPLITS[k].note)).join("")}</div>` : '<p class="text-sm text-gray-500">Pick 2 to 6 training days first.</p>'}</section>`;
+      h += `<section class="${card}">${label("6. A few extras")}
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-g="runner" ${gb.runner ? "checked" : ""}> I also run, so keep my legs fresh for running</label>
+        ${gb.runner ? `<div class="mt-3 text-sm"><label class="block mb-1">Which day is your long run?</label><select data-g="longDay" class="px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800">${DAYF.map((d, i) => `<option value="${i}" ${gb.longDay === i ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <p class="text-xs text-gray-500 mt-1">Leg sessions get a little less volume, and I will flag any heavy leg day the day before your long run.</p></div>` : ""}
+        <div class="mt-3 text-sm flex items-center gap-2"><span>Weights in</span>${chip(gb.unit === "kg", 'data-g="unit" data-v="kg"', "kg")}${chip(gb.unit === "lb", 'data-g="unit" data-v="lb"', "lb")}</div></section>`;
+      const ok = n >= 2 && n <= 6;
+      h += `<button type="button" data-g="build" ${ok ? "" : "disabled"} class="w-full sm:w-auto px-6 py-3 rounded-xl font-semibold text-white ${ok ? "bg-brand-700 hover:bg-brand-800" : "bg-gray-400"}">Build my 12-week block</button>`;
+      return h;
+    }
+
+    function roleInfo(role) {
+      return ({ start: ["Week 1: find your groove", "Learn each lift and find your starting weights. Stop every set with 2–3 reps left in reserve."],
+        build: ["Build week", "Add about 3–5% load (or 1–2 reps) on last week. Keep about 2 reps in reserve."],
+        deload: ["Deload week", "Half the sets at about 90% of your weights. Recover, then come back stronger."],
+        newblock: ["Week 7: new variations", "Same weekly structure, with small changes to each exercise. Start about 10% lighter while you find the groove."] })[role];
+    }
+    const wLabel = (p, e) => (e.kind === "bw" || e.unit !== "reps") ? "Extra weight (optional)" : "Weight";
+    const STORE_WARN = `<div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-3 text-sm leading-relaxed text-amber-900 dark:text-amber-100">
+      <strong>Keep your weights safe.</strong> Your log is saved in this browser on this device. Do not clear your browser’s cookies and site data, or your weights will be wiped. Private windows don’t save it, and Safari can clear a website’s saved data if you don’t visit for a while (adding the app to your Home Screen helps). Save a PDF of your block now and then as a backup.</div>`;
+    const HOWTO = `<details class="${card}"><summary class="font-semibold cursor-pointer">How this plan works</summary><div class="text-sm text-gray-700 dark:text-gray-300 space-y-2 mt-3 leading-relaxed">
+        <p><strong>Consistency first.</strong> The best plan is the one you keep doing. Missed a session? Carry on with the next one.</p>
+        <p><strong>Progressive overload.</strong> Each week asks for a little more: about 3–5% more weight, or an extra rep. If you can’t hit every rep, repeat the weight.</p>
+        <p><strong>Same lifts for six weeks.</strong> It takes a few weeks to learn the loads. Weeks 7–12 swap in small variations of the same movements.</p>
+        <p><strong>Close to failure, not at it.</strong> Finish most sets with about 2 reps left in reserve. For strength work, move the weight fast and rest 3–4 minutes.</p>
+        <p><strong>Deload weeks</strong> (6 and 12) cut the sets in half so you recover and keep progressing.</p>
+        <p class="text-xs text-gray-500">General guidance, not medical advice. Learn good technique first and stop if you feel sharp pain. Check with a doctor if you have an injury or health condition.</p></div></details>`;
+
+    // One renderer for both views. ctx = { p, built, week, short, log, trk }
+    // trk=false: overview only (no inputs). trk=true: My Plans view with weight/rep logging.
+    function planBody(ctx) {
+      const { p, built, week, short, log, trk } = ctx;
+      const pre = trk ? "t-" : "";
+      const W = built[week - 1], role = W.role, info = roleInfo(role);
+      let h = `<div class="flex gap-1.5 overflow-x-auto pb-2 mb-3" role="tablist">${built.map(x => {
+        const on = x.w === week;
+        return `<button type="button" data-g="${pre}week" data-v="${x.w}" role="tab" aria-selected="${on}" class="shrink-0 px-3 py-2 rounded-xl border text-sm font-semibold ${on ? chipOn : chipOff}">${x.w}${x.role === "deload" ? '<span class="block text-[10px] font-normal opacity-80">deload</span>' : ""}</button>`;
+      }).join("")}</div>`;
+      h += `<section class="${card}"><div class="font-bold">${esc(info[0])} <span class="text-sm font-normal text-gray-500">(week ${W.w} of 12)</span></div><p class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(info[1])}</p></section>`;
+      const ws = weekSets(W.sessions, short, p.goal, W.w), deload = role === "deload";
+      h += `<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div><p class="text-xs text-gray-500 mb-3">Aim for about 10–20 hard sets per muscle each week${deload ? " (lower this week on purpose)" : ""}. Counts include half credit for helper muscles.</p><div class="grid sm:grid-cols-2 gap-x-6 gap-y-2">`;
+      MUSCLES.forEach(m => {
+        const v = Math.round(ws.t[m] * 10) / 10, pct = Math.min(100, v / 25 * 100);
+        const low = !deload && v < 10, high = v > 25;
+        const col = deload ? "bg-gray-400" : low ? "bg-amber-500" : high ? "bg-red-500" : "bg-green-600";
+        h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${v} sets${!deload && low ? " · low" : high ? " · high" : ""}${!deload && ws.freq[m] === 1 && v > 0 ? " · only 1 session" : ""}</span></div><div class="h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-2 ${col}" style="width:${pct}%"></div></div></div>`;
+      });
+      const has = ss => W.sessions.some(s => s.exs.some(e => ss.includes(e.slot)));
+      const cov = [["Squat", has(["squat"])], ["Hinge", has(["hinge", "glute", "ham"])], ["Single-leg", has(["lunge"])], ["Push", has(["hpush", "vpush"])], ["Pull", has(["hpull", "vpull"])], ["Core / carry", has(["core"])], ["Power", has(["power"])]];
+      h += `</div><div class="flex flex-wrap gap-1.5 mt-3">${cov.map(c => `<span class="text-xs px-2 py-1 rounded-full ${c[1] ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}">${c[1] ? "✓" : "–"} ${c[0]}</span>`).join("")}</div></section>`;
+
+      W.sessions.forEach(s => {
+        const sk = W.w + "|" + s.si, sh = !!short[sk];
+        const mins = sessionMinutes(s.exs, sh, p.goal);
+        const flag = p.runner && p.runner.on && ["lower", "legs", "full"].includes(s.kind) && ((s.day + 1) % 7 === p.runner.longRunDay);
+        h += `<section class="${card}"><div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div><div class="font-bold text-lg">${DAYF[s.day]} · ${esc(s.title)}</div><div class="text-xs text-gray-500">About ${mins} min including a warm-up</div></div>
+          <button type="button" data-g="${pre}short" data-v="${sk}" aria-pressed="${sh}" class="no-print px-3 py-1.5 rounded-xl border text-sm ${sh ? chipOn : chipOff}">Short on time</button></div>`;
+        if (flag) h += `<p class="text-xs rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-100 p-2 mb-2">This is a heavy leg session the day before your long run. Consider moving it or keeping it lighter.</p>`;
+        if (sh) h += `<p class="text-xs rounded-lg bg-brand-50 dark:bg-gray-800 p-2 mb-2">${p.goal === "muscle" ? "Short version: keep the sets, shorten the rests to about 45–60 sec and use about 10–15% less weight." : "Short version: half the sets, same heavy weights. Fewer, better sets beat rushed ones."}</p>`;
+        s.exs.forEach((e, ei) => {
+          const sets = sh ? shortSets(e, p.goal) : e.sets, key = W.w + "|" + s.si + "|" + ei;
+          const unit = e.unit === "sec" ? "sec" : "reps";
+          h += `<div class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3"><div class="flex flex-wrap items-baseline justify-between gap-1"><div class="font-semibold">${ei + 1}. ${esc(e.name)} <span class="ml-1 whitespace-nowrap">${gearBadges(e.gear)}</span></div>
+            <div class="text-sm tabular-nums text-gray-600 dark:text-gray-300">${sets} × ${esc(e.reps)} · rest ${sh && p.goal === "muscle" ? "45–60 s" : esc(e.rest)}</div></div>`;
+          if (trk) {
+            h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-0.5">${esc(suggest(p, W.w, e, role, log))}</div>`;
+            if (e.cls !== "power") {
+              const rec = log[key] || { sets: [] };
+              h += `<div class="grid grid-cols-[auto_1fr_1fr] gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>`;
+              for (let i = 0; i < sets; i++) {
+                const sv = rec.sets[i] || {};
+                h += `<span class="text-xs text-gray-500">Set ${i + 1}</span>
+                <input type="number" inputmode="decimal" step="0.5" min="0" data-log="${key}" data-set="${i}" data-f="w" data-x="${e.x}" value="${sv.w > 0 ? sv.w : ""}" aria-label="Set ${i + 1} weight" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">
+                <input type="number" inputmode="numeric" step="1" min="0" data-log="${key}" data-set="${i}" data-f="r" data-x="${e.x}" value="${sv.r > 0 ? sv.r : ""}" aria-label="Set ${i + 1} ${unit}" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">`;
+              }
+              h += `</div>`;
+            }
+          }
+          h += `</div>`;
+        });
+        h += `</section>`;
+      });
+      return h + HOWTO;
+    }
+
+    function renderOverview() {
+      const p = state.plan, saved = state.savedId && loadSaved().some(s => s.id === state.savedId);
+      let h = `<section class="${card}">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><div class="font-bold text-lg">Your 12-week block</div><div class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(summaryOf(p))}</div></div>
+          <div class="flex flex-wrap gap-2 no-print"><button type="button" data-g="pdf" class="px-4 py-2 rounded-xl border border-brand-700 text-brand-700 dark:text-brand-200 dark:border-brand-400 text-sm font-semibold">Save as PDF</button>
+          <button type="button" data-g="new" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-sm font-medium">Start over</button></div>
+        </div>
+        <div class="mt-4 rounded-xl bg-brand-50 dark:bg-gray-800 p-3 text-sm leading-relaxed">This is your overview. To log your weights and reps and get suggested loads, save the plan to <strong>My Plans</strong>. That is the only place you can enter them.</div>
+        <div class="mt-3 no-print">${saved ? `<div class="flex flex-wrap items-center gap-3"><span class="text-sm font-medium text-green-700 dark:text-green-400">✓ Saved to My Plans</span><button type="button" data-g="openSaved" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold">Open in My Plans</button></div>` : `<button type="button" data-g="save" class="px-5 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold">Save to My Plans</button>`}</div>
+        </section>`;
+      return h + planBody({ p, built: state.built, week: state.week, short: state.short, log: {}, trk: false });
+    }
+    function renderTrack() {
+      const sp = track.sp, p = sp.params;
+      const nLogged = Object.keys(sp.log).reduce((a, k) => a + sp.log[k].sets.filter(s => s.w > 0 || s.r > 0).length, 0);
+      let h = `<section class="${card}">
+        <button type="button" data-g="t-back" class="text-sm text-brand-600 hover:underline mb-2">← All plans</button>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><div class="font-bold text-xl">Gym plan · 12 weeks</div><div class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(summaryOf(p))}</div><div class="text-xs text-gray-400 mt-1">${nLogged} sets logged · weights in ${p.unit}</div></div>
+          <div class="flex flex-wrap gap-2 no-print"><button type="button" data-g="t-pdf" class="px-4 py-2 rounded-xl border border-brand-700 text-brand-700 dark:text-brand-200 dark:border-brand-400 text-sm font-semibold">Save as PDF</button>
+          <button type="button" data-g="t-del" class="px-4 py-2 rounded-xl border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-sm font-medium">Delete plan</button></div>
+        </div>${STORE_WARN}</section>`;
+      return h + planBody({ p, built: track.built, week: track.week, short: track.short, log: sp.log, trk: true });
+    }
+    function render() {
+      const r = root(); if (!r) return;
+      r.innerHTML = state.mode === "plan" && state.plan ? renderOverview() : renderBuilder();
+    }
+    function renderTrackView() {
+      const a = document.getElementById("activePlanView"); if (!a || !track.sp) return;
+      a.innerHTML = renderTrack();
+    }
+
+    // ---------- PDF (opens a print window, like the running plans) ----------
+    function printPlan(p, b, log) {
+      let body = `<h1 style="margin:0 0 4px">My 12-Week Gym Block</h1><p style="color:#555;margin:0 0 18px">${esc(summaryOf(p))} · weights in ${p.unit}</p>`;
+      b.forEach(W => {
+        body += `<div style="margin-bottom:14px"><div style="background:#f1f5f9;padding:6px 10px;font-weight:bold;page-break-after:avoid">Week ${W.w} · ${esc(roleInfo(W.role)[0])}</div>`;
+        W.sessions.forEach(s => {
+          body += `<div style="margin:8px 0 0 6px;page-break-inside:avoid"><div style="font-weight:600">${DAYF[s.day]} · ${esc(s.title)}</div>`;
+          s.exs.forEach((e, ei) => {
+            const rec = log[W.w + "|" + s.si + "|" + ei];
+            const logged = rec ? rec.sets.map((x, i) => (x.w > 0 || x.r > 0) ? `S${i + 1}: ${x.w > 0 ? x.w + " " + p.unit + " × " : ""}${x.r || "–"}` : "").filter(Boolean).join(" · ") : "";
+            body += `<div style="font-size:12px;margin:2px 0 0 10px">${ei + 1}. ${esc(e.name)} [${(e.gear.length ? e.gear : ["W"]).map(k => EQ[k][0]).join(", ")}] — ${e.sets} × ${esc(e.reps)}, rest ${esc(e.rest)}${logged ? `<div style="color:#166534;margin-left:14px">Logged: ${esc(logged)}</div>` : ""}</div>`;
+          });
+          body += `</div>`;
+        });
+        body += `</div>`;
+      });
+      const html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>My Gym Block</title><style>body{font-family:system-ui,sans-serif;padding:24px;max-width:800px;margin:0 auto;color:#111}@media print{body{padding:0}}</style></head><body>" + body + "<scr" + "ipt>window.onload=function(){window.print();}</scr" + "ipt></body></html>";
+      const blob = new Blob([html], { type: "text/html" }), url = URL.createObjectURL(blob);
+      const w = window.open(url, "_blank");
+      if (!w) { const a = document.createElement("a"); a.href = url; a.download = "my-gym-block.html"; document.body.appendChild(a); a.click(); a.remove(); }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    // ---------- Saved plans (My Plans) ----------
+    function saveCurrent() {
+      const all = loadSaved();
+      const sp = { id: "gym_" + Date.now().toString(36), createdAt: Date.now(), params: JSON.parse(JSON.stringify(state.plan)), log: {}, week: 1 };
+      all.push(sp);
+      if (!persistSaved(all)) { alert("Couldn't save. Your browser may be blocking site storage."); return; }
+      state.savedId = sp.id; render();
+    }
+    function openTrack(id) {
+      const sp = loadSaved().find(s => s.id === id); if (!sp) return;
+      track.sp = sp; track.built = buildPlan(sp.params); track.week = sp.week || 1; track.short = {};
+      const list = document.getElementById("myPlansList"), a = document.getElementById("activePlanView");
+      if (list) list.innerHTML = ""; if (a) a.classList.remove("hidden");
+      renderTrackView(); window.scrollTo({ top: 0 });
+    }
+    function saveTrack() {
+      const all = loadSaved(), i = all.findIndex(s => s.id === track.sp.id);
+      if (i >= 0) { all[i] = track.sp; persistSaved(all); }
+    }
+    async function confirmAsk(msg, btn) {
+      if (typeof showConfirm === "function") return showConfirm(msg, btn);
+      return confirm(msg);
+    }
+    async function deleteSaved(id) {
+      if (!await confirmAsk("Delete this gym plan and all the weights you've logged? This can't be undone. Save a PDF first if you want to keep them.", "Delete plan")) return;
+      persistSaved(loadSaved().filter(s => s.id !== id));
+      if (state.savedId === id) state.savedId = null;
+      track.sp = null;
+      if (typeof renderMyPlansList === "function") renderMyPlansList();
+      render();
+    }
+    function appendMyPlans() {
+      track.sp = null;
+      const saved = loadSaved(), list = document.getElementById("myPlansList");
+      if (!saved.length || !list) return;
+      if (list.textContent.indexOf("No saved plans yet") >= 0) list.innerHTML = "";
+      const html = saved.map(sp => {
+        const n = Object.keys(sp.log).reduce((a, k) => a + sp.log[k].sets.filter(s => s.w > 0 || s.r > 0).length, 0);
+        const created = new Date(sp.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+        return `<div class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-3">
+          <div class="flex-1 min-w-0"><div class="font-bold text-lg">Gym plan · 12 weeks</div><div class="text-sm text-gray-500 mt-0.5">${esc(summaryOf(sp.params))}</div><div class="text-xs text-gray-400 mt-1">Saved ${created} · ${n} sets logged</div></div>
+          <div class="flex flex-wrap gap-2 shrink-0"><button type="button" data-gopen="${sp.id}" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl">Open & log</button>
+          <button type="button" data-gdel="${sp.id}" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800">Delete</button></div></div>`;
+      }).join("");
+      list.insertAdjacentHTML("beforeend", html);
+      list.querySelectorAll("[data-gopen]").forEach(b => b.addEventListener("click", () => openTrack(b.getAttribute("data-gopen"))));
+      list.querySelectorAll("[data-gdel]").forEach(b => b.addEventListener("click", () => deleteSaved(b.getAttribute("data-gdel"))));
+    }
+
+    // ---------- Events ----------
+    function onClick(ev) {
+      const t = ev.target.closest("[data-g]"); if (!t) return;
+      const g = t.getAttribute("data-g"), v = t.getAttribute("data-v");
+      if (g === "goal" || g === "exp" || g === "unit") { gb[g] = v; render(); }
+      else if (g === "eqpreset") { gb.eq = EQ_PRESETS[v].slice(); render(); }
+      else if (g === "eq") { const k = gb.eq.indexOf(v); if (k >= 0) gb.eq.splice(k, 1); else gb.eq.push(v); render(); }
+      else if (g === "day") { const i = parseInt(v, 10); const k = gb.days.indexOf(i); if (k >= 0) gb.days.splice(k, 1); else gb.days.push(i); gb.days.sort((a, b) => a - b); const rec = recommend(gb.days.length); if (rec) gb.split = rec.split; render(); }
+      else if (g === "split") { gb.split = v; render(); }
+      else if (g === "build") {
+        const n = gb.days.length; if (n < 2 || n > 6) return;
+        state.plan = { v: 1, goal: gb.goal, exp: gb.exp, eq: gb.eq.slice(), split: gb.split, days: gb.days.slice(), unit: gb.unit, runner: { on: gb.runner, longRunDay: gb.longDay } };
+        state.built = buildPlan(state.plan); state.week = 1; state.short = {}; state.mode = "plan"; state.savedId = null;
+        wr(K_PLAN, state.plan); render(); window.scrollTo({ top: 0 });
+      }
+      else if (g === "week") { state.week = parseInt(v, 10); render(); }
+      else if (g === "short") { state.short[v] = !state.short[v]; render(); }
+      else if (g === "pdf") printPlan(state.plan, state.built, {});
+      else if (g === "save") saveCurrent();
+      else if (g === "openSaved") { if (typeof switchTab === "function") switchTab("myplans"); openTrack(state.savedId); }
+      else if (g === "new") {
+        confirmAsk("Start over? Your overview will be cleared. Anything already saved in My Plans stays there.", "Start over").then(ok => {
+          if (!ok) return;
+          try { localStorage.removeItem(K_PLAN); } catch (e) {}
+          state.plan = null; state.built = null; state.savedId = null; state.mode = "builder"; render();
+        });
+      }
+    }
+    function onTrackClick(ev) {
+      if (!track.sp) return;
+      const t = ev.target.closest("[data-g]"); if (!t) return;
+      const g = t.getAttribute("data-g"), v = t.getAttribute("data-v");
+      if (g.indexOf("t-") !== 0) return;
+      if (g === "t-week") { track.week = parseInt(v, 10); track.sp.week = track.week; saveTrack(); renderTrackView(); }
+      else if (g === "t-short") { track.short[v] = !track.short[v]; renderTrackView(); }
+      else if (g === "t-pdf") printPlan(track.sp.params, track.built, track.sp.log);
+      else if (g === "t-back") { track.sp = null; if (typeof renderMyPlansList === "function") renderMyPlansList(); }
+      else if (g === "t-del") deleteSaved(track.sp.id);
+    }
+    function onChange(ev) {
+      const t = ev.target;
+      if (t.matches('[data-g="runner"]')) { gb.runner = t.checked; render(); return; }
+      if (t.matches('[data-g="longDay"]')) { gb.longDay = parseInt(t.value, 10); return; }
+    }
+    function onTrackInput(ev) {
+      const t = ev.target; if (!track.sp || !t.hasAttribute || !t.hasAttribute("data-log")) return;
+      const key = t.getAttribute("data-log"), i = parseInt(t.getAttribute("data-set"), 10), f = t.getAttribute("data-f");
+      const log = track.sp.log;
+      const rec = log[key] || (log[key] = { x: t.getAttribute("data-x"), sets: [] });
+      while (rec.sets.length <= i) rec.sets.push({});
+      const num = parseFloat(t.value); rec.sets[i][f] = isFinite(num) && num >= 0 ? num : 0;
+      saveTrack();
+    }
+    function init() {
+      const r = root(); if (!r || r.__gymBound) return; r.__gymBound = true;
+      r.addEventListener("click", onClick); r.addEventListener("change", onChange);
+      const a = document.getElementById("activePlanView");
+      if (a) { a.addEventListener("click", onTrackClick); a.addEventListener("input", onTrackInput); }
+      render();
+    }
+    window.renderGym = function () { init(); render(); };
+    window.__gymMy = { append: appendMyPlans };
+    window.__gym = { buildPlan, LIBX, KINDS, SPLITS, state, track, gb, weekSets, suggest, recommend, render, sessionMinutes, loadSaved, openTrack };
+    if (document.readyState !== "loading") init(); else document.addEventListener("DOMContentLoaded", init);
+  })();
+
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "2.2";
+    const APP_VERSION = "2.3";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
