@@ -7241,8 +7241,13 @@
     const LIBX = {
       power: [X("Kettlebell swing", ["K"], []), X("Dumbbell jump squat", ["D"], []), X("Box jump", [], []), X("Squat jump", [], []), X("Broad jump", [], []), X("Kettlebell clean", ["K"], []), X("Dumbbell snatch", ["D"], [])],
       squat: [X("Back squat", ["B"], ["quads", "glutes"]), X("Leg press", ["M"], ["quads", "glutes"]), X("Goblet squat", ["K|D"], ["quads", "glutes"]), X("Front squat", ["B"], ["quads", "glutes"]), X("Hack squat", ["M"], ["quads", "glutes"]), X("Double-kettlebell front squat", ["K"], ["quads", "glutes"]), X("Tempo squat (3 sec down)", [], ["quads", "glutes"]), X("Pause squat (2 sec at bottom)", [], ["quads", "glutes"]), X("Cossack squat", [], ["quads", "glutes"])],
-      hinge: [X("Romanian deadlift", ["B"], ["hamstrings", "glutes"]), X("Dumbbell Romanian deadlift", ["D"], ["hamstrings", "glutes"]), X("Kettlebell Romanian deadlift", ["K"], ["hamstrings", "glutes"]), X("Conventional deadlift", ["B"], ["hamstrings", "glutes"]), X("Kettlebell deadlift", ["K"], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings", "glutes"]), X("Good morning (bodyweight)", [], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
-      lunge: [X("Dumbbell rear-foot elevated split squat", ["D"], ["quads", "glutes"]), X("Barbell reverse lunge", ["B"], ["quads", "glutes"]), X("Goblet reverse lunge", ["K"], ["quads", "glutes"]), X("Dumbbell step-up", ["D"], ["quads", "glutes"]), X("Goblet step-up", ["K"], ["quads", "glutes"]), X("Dumbbell walking lunge", ["D"], ["quads", "glutes"]), X("Reverse lunge", [], ["quads", "glutes"]), X("Step-up (sturdy chair)", [], ["quads", "glutes"]), X("Bulgarian split squat (bodyweight)", [], ["quads", "glutes"])],
+      hinge: [X("Romanian deadlift", ["B"], ["hamstrings", "glutes"]), X("Dumbbell Romanian deadlift", ["D"], ["hamstrings", "glutes"]), X("Kettlebell Romanian deadlift", ["K"], ["hamstrings", "glutes"]), X("Conventional deadlift", ["B"], ["hamstrings", "glutes"]), X("Kettlebell deadlift", ["K"], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings", "glutes"]), X("Smith machine Romanian deadlift", ["S"], ["hamstrings", "glutes"]), X("Good morning (bodyweight)", [], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
+      bstance: [X("B-stance Romanian deadlift (dumbbell)", ["D"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (kettlebell)", ["K"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (barbell)", ["B"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
+      gpress: [X("Leg press (feet high and wide, glute focus)", ["M"], ["glutes", "quads"]), X("Goblet squat (wide stance, glute focus)", ["K|D"], ["glutes", "quads"]), X("Sumo squat (bodyweight, slow)", [], ["glutes", "quads"])],
+      sglute: [X("Single-leg hip thrust (dumbbell)", ["D", "N"], ["glutes", "hamstrings"]), X("Single-leg hip thrust", ["N"], ["glutes", "hamstrings"]), X("Single-leg glute bridge", [], ["glutes", "hamstrings"])],
+      abduct: [X("Cable hip abduction", ["M"], ["glutes"]), X("Banded hip abduction", ["R"], ["glutes"]), X("Banded lateral walk", ["R"], ["glutes"]), X("Side-lying hip abduction", [], ["glutes"]), X("Standing hip abduction (hold a wall)", [], ["glutes"])],
+      rear: [X("Face pull", ["M"], ["shoulders", "back"]), X("Dumbbell rear-delt fly", ["D"], ["shoulders", "back"]), X("Band pull-apart", ["R"], ["shoulders", "back"]), X("Prone Y raise", [], ["shoulders", "back"])],
+      lunge: [X("Dumbbell rear-foot elevated split squat", ["D"], ["quads", "glutes"]), X("Barbell reverse lunge", ["B"], ["quads", "glutes"]), X("Goblet reverse lunge", ["K"], ["quads", "glutes"]), X("Smith machine rear-foot elevated split squat", ["S", "N"], ["quads", "glutes"]), X("Dumbbell step-up", ["D"], ["quads", "glutes"]), X("Goblet step-up", ["K"], ["quads", "glutes"]), X("Dumbbell walking lunge", ["D"], ["quads", "glutes"]), X("Reverse lunge", [], ["quads", "glutes"]), X("Step-up (sturdy chair)", [], ["quads", "glutes"]), X("Bulgarian split squat (bodyweight)", [], ["quads", "glutes"])],
       glute: [X("Barbell hip thrust", ["B", "N"], ["glutes", "hamstrings"]), X("Dumbbell hip thrust", ["D", "N"], ["glutes", "hamstrings"]), X("Kettlebell glute bridge", ["K"], ["glutes", "hamstrings"]), X("Dumbbell glute bridge", ["D"], ["glutes", "hamstrings"]), X("Glute bridge", [], ["glutes", "hamstrings"]), X("Single-leg glute bridge", [], ["glutes", "hamstrings"])],
       ham: [X("Lying leg curl", ["M"], ["hamstrings"]), X("Seated leg curl", ["M"], ["hamstrings"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings"]), X("Kettlebell good morning", ["K"], ["hamstrings"]), X("Towel hamstring slide", [], ["hamstrings"]), X("Glute bridge walkout", [], ["hamstrings"])],
       hpush: [X("Barbell bench press", ["B", "N"], ["chest", "triceps"]), X("Dumbbell bench press", ["D", "N"], ["chest", "triceps"]), X("Incline dumbbell press", ["D", "N"], ["chest", "triceps"]), X("Machine chest press", ["M"], ["chest", "triceps"]), X("Dumbbell floor press", ["D"], ["chest", "triceps"]), X("Kettlebell floor press", ["K"], ["chest", "triceps"]), X("Push-up", [], ["chest", "triceps"]), X("Feet-elevated push-up", [], ["chest", "triceps"]), X("Wide push-up", [], ["chest", "triceps"])],
@@ -7250,20 +7255,20 @@
       hpull: [X("Barbell row", ["B"], ["back", "biceps"]), X("Seated cable row", ["M"], ["back", "biceps"]), X("One-arm dumbbell row", ["D"], ["back", "biceps"]), X("Chest-supported dumbbell row", ["D", "N"], ["back", "biceps"]), X("One-arm kettlebell row", ["K"], ["back", "biceps"]), X("Inverted row (sturdy table or bar)", [], ["back", "biceps"]), X("Feet-elevated inverted row", [], ["back", "biceps"])],
       vpull: [X("Pull-up (assisted if needed)", ["P"], ["back", "biceps"]), X("Lat pulldown", ["M"], ["back", "biceps"]), X("Neutral-grip pulldown", ["M"], ["back", "biceps"]), X("Dumbbell pullover", ["D"], ["back", "chest"]), X("Kettlebell high pull", ["K"], ["back", "shoulders"]), X("Prone Y raise", [], ["back", "shoulders"]), X("Reverse snow angel", [], ["back", "shoulders"])],
       core: [X("Pallof press", ["M"], ["core"], { u: "reps", r: "10–12 / side" }), X("Suitcase carry", ["K|D"], ["core"], { u: "sec", r: "30–40 sec / side" }), X("Plank", [], ["core"], { u: "sec", r: "30–45 sec" }), X("Dead bug", [], ["core"], { u: "reps", r: "8–10 / side" }), X("Cable woodchop", ["M"], ["core"], { u: "reps", r: "10–12 / side" }), X("Dumbbell woodchop", ["D"], ["core"], { u: "reps", r: "10–12 / side" }), X("Side plank", [], ["core"], { u: "sec", r: "20–30 sec / side" }), X("Kettlebell Russian twist", ["K"], ["core"], { u: "reps", r: "10–12 / side" })],
-      bi: [X("Dumbbell curl", ["D"], ["biceps"]), X("Barbell curl", ["B"], ["biceps"]), X("Cable curl", ["M"], ["biceps"]), X("Kettlebell curl", ["K"], ["biceps"]), X("Underhand inverted row", [], ["biceps"]), X("Towel isometric curl (hold)", [], ["biceps"], { u: "sec", r: "20–30 sec" })],
+      bi: [X("Dumbbell curl", ["D"], ["biceps"]), X("Hammer curl", ["D"], ["biceps"]), X("Barbell curl", ["B"], ["biceps"]), X("Cable curl", ["M"], ["biceps"]), X("Kettlebell curl", ["K"], ["biceps"]), X("Underhand inverted row", [], ["biceps"]), X("Towel isometric curl (hold)", [], ["biceps"], { u: "sec", r: "20–30 sec" })],
       tri: [X("Cable triceps pushdown", ["M"], ["triceps"]), X("Overhead dumbbell triceps extension", ["D"], ["triceps"]), X("Kettlebell overhead triceps extension", ["K"], ["triceps"]), X("Dumbbell skull crusher", ["D", "N"], ["triceps"]), X("Close-grip push-up", [], ["triceps"]), X("Bench dip", ["N"], ["triceps"])],
       delt: [X("Dumbbell lateral raise", ["D"], ["shoulders"]), X("Cable lateral raise", ["M"], ["shoulders"]), X("Kettlebell halo", ["K"], ["shoulders"]), X("Prone Y raise with pause", [], ["shoulders"])],
-      calf: [X("Machine calf raise", ["M"], ["calves"]), X("Standing dumbbell calf raise", ["D"], ["calves"]), X("Single-leg calf raise (holding a kettlebell)", ["K"], ["calves"]), X("Single-leg calf raise (on a step)", [], ["calves"]), X("Slow calf raise (3 sec down)", [], ["calves"])]
+      calf: [X("Machine calf raise", ["M"], ["calves"]), X("Leg press calf raise", ["M"], ["calves"]), X("Standing dumbbell calf raise", ["D"], ["calves"]), X("Single-leg calf raise (holding a kettlebell)", ["K"], ["calves"]), X("Single-leg calf raise (on a step)", [], ["calves"]), X("Slow calf raise (3 sec down)", [], ["calves"])]
     };
-    const EQ = { B: ["Barbell", "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100"], D: ["Dumbbells", "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"], K: ["Kettlebell", "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200"], M: ["Machine / cable", "bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200"], N: ["Bench", "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"], P: ["Pull-up bar", "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200"], W: ["Bodyweight", "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"] };
-    const EQ_ORDER = ["B", "D", "K", "M", "N", "P"];
-    const EQ_PRESETS = { gym: ["B", "D", "K", "M", "N", "P"], dumbbell: ["D", "N"], kettlebell: ["K"], bodyweight: [] };
+    const EQ = { B: ["Barbell", "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100"], D: ["Dumbbells", "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"], K: ["Kettlebell", "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200"], S: ["Smith machine", "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200"], R: ["Band", "bg-pink-100 text-pink-800 dark:bg-pink-900/50 dark:text-pink-200"], M: ["Machine / cable", "bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200"], N: ["Bench", "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"], P: ["Pull-up bar", "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200"], W: ["Bodyweight", "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"] };
+    const EQ_ORDER = ["B", "D", "K", "M", "S", "R", "N", "P"];
+    const EQ_PRESETS = { gym: ["B", "D", "K", "M", "S", "R", "N", "P"], dumbbell: ["D", "N"], kettlebell: ["K"], bodyweight: [] };
     // Old saved plans stored one of four equipment names. Turn those into the new list.
     const availOf = p => Array.isArray(p.eq) ? p.eq : (EQ_PRESETS[p.equip] || []);
     const tokenOk = (t, av) => t.split("|").some(x => av.includes(x));
     const exOk = (ex, av) => ex.eq.every(t => tokenOk(t, av));
     const resolveEq = (ex, av) => ex.eq.map(t => t.split("|").find(x => av.includes(x)));
-    const MAIN_SLOTS = ["squat", "hinge", "lunge", "hpush", "vpush", "hpull", "vpull"];
+    const MAIN_SLOTS = ["squat", "hinge", "lunge", "gpress", "bstance", "hpush", "vpush", "hpull", "vpull"];
     const S = (s, i) => ({ s, i: i || 0 });
     function poolFor(slot, av) {
       const all = LIBX[slot].filter(e => exOk(e, av));
@@ -7283,8 +7288,10 @@
       lower: { label: "Lower Body", v: [
         [S("power"), S("squat", 0), S("hinge", 0), S("lunge", 0), S("calf"), S("core", 0)],
         [S("power"), S("hinge", 1), S("squat", 1), S("lunge", 1), S("glute"), S("ham"), S("calf")]] },
+      gluteA: { label: "Glutes & Hamstrings", v: [[S("gpress"), S("glute", 0), S("bstance"), S("abduct", 0), S("abduct", 1)]] },
+      gluteB: { label: "Glutes & Legs", v: [[S("hinge", 0), S("lunge", 0), S("sglute"), S("hinge", 1), S("calf")]] },
       push: { label: "Push", v: [[S("hpush", 0), S("vpush"), S("hpush", 1), S("delt"), S("tri")]] },
-      pull: { label: "Pull", v: [[S("hpull", 0), S("vpull", 0), S("hpull", 1), S("vpull", 1), S("bi"), S("core", 0)]] },
+      pull: { label: "Pull", v: [[S("hpull", 0), S("vpull", 0), S("hpull", 1), S("vpull", 1), S("rear"), S("bi"), S("core", 0)]] },
       legs: { label: "Legs", v: [
         [S("power"), S("squat", 0), S("hinge", 0), S("lunge", 0), S("ham"), S("calf")],
         [S("power"), S("hinge", 1), S("squat", 1), S("lunge", 1), S("glute"), S("calf")]] }
@@ -7294,6 +7301,7 @@
       upperlower: { label: "Upper / lower", days: [3, 4, 5, 6], note: "Alternate upper and lower sessions. Odd numbers of days rotate week to week.", cycle: ["upper", "lower"] },
       hybrid: { label: "Hybrid (2 full body + upper/lower)", days: [4], note: "Two full-body days plus an upper day and a lower day. A good hedge against missed sessions.", fixed: { 4: ["full", "upper", "lower", "full"] } },
       ppl: { label: "Push / pull / legs", days: [3, 4, 5, 6], note: "Best with 3 or 6 days. For people who are consistent and enjoy longer lifting weeks.", cycle: ["push", "pull", "legs"] },
+      glute: { label: "Glute emphasis", days: [3, 4, 5], note: "Two glute-focused lower body days (hip thrusts, RDLs, abductions, split squats) with pull and push days to balance the upper body.", fixed: { 3: ["gluteA", "upper", "gluteB"], 4: ["gluteA", "pull", "gluteB", "push"], 5: ["gluteA", "pull", "gluteB", "push", "gluteA"] } },
       lowerdom: { label: "Lower-body emphasis", days: [2, 3, 4, 5], note: "More leg and glute work, with upper body kept in. Not ideal if you run hard on most days.", fixed: { 2: ["lower", "upper"], 3: ["lower", "upper", "lower"], 4: ["lower", "upper", "lower", "full"], 5: ["lower", "upper", "lower", "upper", "lower"] } },
       upperdom: { label: "Upper-body emphasis", days: [2, 3, 4, 5], note: "More chest, back and shoulder work, with legs kept in so nothing gets neglected.", fixed: { 2: ["upper", "lower"], 3: ["upper", "lower", "upper"], 4: ["upper", "lower", "upper", "full"], 5: ["upper", "lower", "upper", "lower", "upper"] } }
     };
@@ -7351,7 +7359,7 @@
             used[pick.n] = 1;
             const cls = sp.s === "power" ? "power" : MAIN_SLOTS.includes(sp.s) ? "main" : "acc";
             const res = resolveEq(pick, av);
-            const kind2 = res.some(t => t === "B" || t === "M") ? "heavy" : res.some(t => t === "D" || t === "K") ? "light" : "bw";
+            const kind2 = res.some(t => t === "B" || t === "M" || t === "S") ? "heavy" : res.some(t => t === "D" || t === "K") ? "light" : "bw";
             const ex = Object.assign({}, pick, { _slot: sp.s, kind: kind2 });
             const pr = presc(p, cls, ex, role);
             exs.push({ x: sp.s + "#" + (sp.i % len), slot: sp.s, cls, name: pick.n, prevName: base.n, m: pick.m, unit: pick.u || "reps", kind: kind2, gear: res, sets: pr.sets, reps: pr.reps, rest: pr.rest, restS: pr.restS });
@@ -7394,7 +7402,7 @@
     const persistSaved = a => wr(K_SAVED, a);
     const state = { plan: rd(K_PLAN), week: 1, built: null, short: {}, mode: "builder", savedId: null };
     const track = { sp: null, built: null, week: 1, short: {} };
-    const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "N", "P"], days: [0, 2, 4], split: "full", runner: false, longDay: 6, unit: "kg" };
+    const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "S", "R", "N", "P"], days: [0, 2, 4], split: "full", runner: false, longDay: 6, unit: "kg" };
     if (state.plan) { state.mode = "plan"; state.built = buildPlan(state.plan); }
     const root = () => document.getElementById("gymRoot");
     const GOALN = { strength: "Strength & power", muscle: "Muscle size", balanced: "Balanced" };
@@ -7450,7 +7458,7 @@
       if (!avail.includes(gb.split)) gb.split = rec && avail.includes(rec.split) ? rec.split : (avail[0] || "full");
       const goals = [["strength", "Strength & power", "Heavy, low reps, long rests"], ["muscle", "Muscle size", "Moderate reps, close to failure"], ["balanced", "Balanced", "A mix of strength and size"]];
       const exps = [["beginner", "New to lifting"], ["intermediate", "Some experience"], ["advanced", "Experienced"]];
-            const eqBtns = [["B", "Barbell & rack"], ["D", "Dumbbells"], ["K", "Kettlebells"], ["M", "Cables & machines"], ["N", "Bench"], ["P", "Pull-up bar"]];
+            const eqBtns = [["B", "Barbell & rack"], ["D", "Dumbbells"], ["K", "Kettlebells"], ["M", "Cables & machines"], ["S", "Smith machine"], ["R", "Resistance bands"], ["N", "Bench"], ["P", "Pull-up bar"]];
       const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
       const presets = [["gym", "Full gym"], ["dumbbell", "Dumbbells only"], ["kettlebell", "Kettlebells only"], ["bodyweight", "Bodyweight only"]];
       let h = `<section class="${card}">${label("1. What equipment do you have access to?")}
@@ -7516,7 +7524,7 @@
       W.sessions.forEach(s => {
         const sk = W.w + "|" + s.si, sh = !!short[sk];
         const mins = sessionMinutes(s.exs, sh, p.goal);
-        const flag = p.runner && p.runner.on && ["lower", "legs", "full"].includes(s.kind) && ((s.day + 1) % 7 === p.runner.longRunDay);
+        const flag = p.runner && p.runner.on && ["lower", "legs", "full", "gluteA", "gluteB"].includes(s.kind) && ((s.day + 1) % 7 === p.runner.longRunDay);
         h += `<section class="${card}"><div class="flex flex-wrap items-center justify-between gap-2 mb-1">
           <div><div class="font-bold text-lg">${DAYF[s.day]} · ${esc(s.title)}</div><div class="text-xs text-gray-500">About ${mins} min including a warm-up</div></div>
           <button type="button" data-g="${pre}short" data-v="${sk}" aria-pressed="${sh}" class="no-print px-3 py-1.5 rounded-xl border text-sm ${sh ? chipOn : chipOff}">Short on time</button></div>`;
@@ -7722,7 +7730,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "2.3";
+    const APP_VERSION = "2.4";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
