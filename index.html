@@ -7244,6 +7244,8 @@
       hinge: [X("Romanian deadlift", ["B"], ["hamstrings", "glutes"]), X("Trap-bar deadlift", ["B"], ["hamstrings", "glutes"]), X("Dumbbell Romanian deadlift", ["D"], ["hamstrings", "glutes"]), X("Kettlebell Romanian deadlift", ["K"], ["hamstrings", "glutes"]), X("Conventional deadlift", ["B"], ["hamstrings", "glutes"]), X("Kettlebell deadlift", ["K"], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift", ["K|D"], ["hamstrings", "glutes"]), X("Smith machine Romanian deadlift", ["S"], ["hamstrings", "glutes"]), X("Good morning (bodyweight)", [], ["hamstrings", "glutes"]), X("Single-leg Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
       quadiso: [X("Leg extension", ["M"], ["quads"]), X("Sissy squat (hold a support)", [], ["quads"]), X("Wall sit", [], ["quads"], { u: "sec", r: "30–45 sec" })],
       bext: [X("Back extension (weighted hyperextension)", ["M"], ["hamstrings", "glutes"]), X("Prone back extension (bodyweight)", [], ["hamstrings", "glutes"]), X("Superman hold", [], ["hamstrings", "glutes"], { u: "sec", r: "20–30 sec" })],
+      hlow: [X("Wall sit", [], ["quads"], { u: "sec", r: "30–45 sec" }), X("Split squat hold (bodyweight)", [], ["quads", "glutes"], { u: "sec", r: "20–30 sec / side" }), X("Glute bridge hold", [], ["glutes", "hamstrings"], { u: "sec", r: "30–45 sec" }), X("Superman hold", [], ["hamstrings", "glutes"], { u: "sec", r: "20–30 sec" }), X("Pause squat (2 sec at bottom)", [], ["quads", "glutes"], { u: "sec", r: "5 × 5 sec pauses" })],
+      hup: [X("Plank", [], ["core"], { u: "sec", r: "30–45 sec" }), X("Farmer carry", ["K|D"], ["core"], { u: "sec", r: "30–40 sec" }), X("Dead hang", ["P"], ["back"], { u: "sec", r: "20–40 sec" }), X("Side plank", [], ["core"], { u: "sec", r: "20–30 sec / side" }), X("Pallof press", ["M"], ["core"], { u: "sec", r: "20–30 sec hold / side" }), X("Towel isometric curl (hold)", [], ["biceps"], { u: "sec", r: "20–30 sec" })],
       bstance: [X("B-stance Romanian deadlift (dumbbell)", ["D"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (kettlebell)", ["K"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (barbell)", ["B"], ["hamstrings", "glutes"]), X("B-stance Romanian deadlift (bodyweight)", [], ["hamstrings", "glutes"])],
       gpress: [X("Leg press (feet high and wide, glute focus)", ["M"], ["glutes", "quads"]), X("Goblet squat (wide stance, glute focus)", ["K|D"], ["glutes", "quads"]), X("Sumo squat (bodyweight, slow)", [], ["glutes", "quads"])],
       sglute: [X("Single-leg hip thrust (dumbbell)", ["D", "N"], ["glutes", "hamstrings"]), X("Single-leg hip thrust", ["N"], ["glutes", "hamstrings"]), X("Single-leg glute bridge", [], ["glutes", "hamstrings"])],
@@ -7273,14 +7275,38 @@
     const MAIN_SLOTS = ["squat", "hinge", "lunge", "gpress", "bstance", "hpush", "vpush", "hpull", "vpull"];
     const S = (s, i) => ({ s, i: i || 0 });
     // Favourites go to the front of each pool and are kept even if they are bodyweight.
-    function poolFor(slot, av, favs) {
+    function poolFor(slot, av, favs, style) {
       const all = LIBX[slot].filter(e => exOk(e, av));
       const geared = all.filter(e => e.eq.length || favs.has(e.n));
-      const base = (slot !== "core" && slot !== "bi" && geared.length >= 2) ? geared : all;
+      let base = (!["core", "bi", "hlow", "hup"].includes(slot) && geared.length >= 2) ? geared : all;
+      if (style === "isolation" || style === "isometric") { const want = style; base = base.filter(e => typeOf(e.n) === want).concat(base.filter(e => typeOf(e.n) !== want)); }
       const f = base.filter(e => favs.has(e.n)), o = base.filter(e => !favs.has(e.n));
       return { list: f.concat(o), favN: f.length };
     }
-    const FAV_GROUPS = [["Quads & squats", ["squat", "gpress", "lunge", "quadiso"]], ["Glutes & hamstrings", ["hinge", "bstance", "glute", "sglute", "ham", "bext", "abduct"]], ["Chest", ["hpush"]], ["Back", ["hpull", "vpull", "rear"]], ["Shoulders", ["vpush", "delt"]], ["Arms", ["bi", "tri"]], ["Calves", ["calf"]], ["Core", ["core"]], ["Power & jumps", ["power"]]];
+    // Exercise style: compound (multi-joint), isolation (one joint), isometric (holds and carries).
+    const ISO_NAMES = new Set(["Leg extension", "Lying leg curl", "Seated leg curl", "Cable hip abduction", "Banded hip abduction", "Banded lateral walk", "Side-lying hip abduction", "Standing hip abduction (hold a wall)", "Incline dumbbell chest fly", "Dumbbell rear-delt fly", "Chest-supported reverse fly (dumbbell)", "Face pull", "Band pull-apart", "Dumbbell lateral raise", "Cable lateral raise", "Kettlebell halo", "Prone Y raise", "Prone Y raise with pause", "Reverse snow angel", "Dumbbell curl", "Hammer curl", "Barbell curl", "Cable curl", "Kettlebell curl", "Cable triceps pushdown", "Overhead dumbbell triceps extension", "Kettlebell overhead triceps extension", "Dumbbell skull crusher", "Barbell skullcrusher", "Machine calf raise", "Leg press calf raise", "Standing dumbbell calf raise", "Single-leg calf raise (holding a kettlebell)", "Single-leg calf raise (on a step)", "Slow calf raise (3 sec down)", "Back extension (weighted hyperextension)", "Prone back extension (bodyweight)", "Towel hamstring slide", "Glute bridge walkout", "Cable crunch"]);
+    const HOLD_NAMES = new Set(["Plank", "Side plank", "Wall sit", "Superman hold", "Towel isometric curl (hold)", "Suitcase carry", "Farmer carry", "Dead hang", "Pallof press", "Pause squat (2 sec at bottom)", "Split squat hold (bodyweight)", "Glute bridge hold", "Dead bug"]);
+    const typeOf = n => HOLD_NAMES.has(n) ? "isometric" : ISO_NAMES.has(n) ? "isolation" : "compound";
+    const TYPE_LABEL = { compound: "Compound", isolation: "Isolation", isometric: "Isometric" };
+    const STYLES = [["mixed", "A mixture", "Heavy compound lifts plus some isolation and holds"], ["compound", "Compound lifts", "Big multi-joint lifts, with little isolation work"], ["isolation", "Isolation focus", "Single-muscle exercises like curls, extensions and raises, on top of your main lifts"], ["isometric", "Isometric holds", "Adds planks, wall sits, carries and hangs to each session"]];
+    const ISO_SLOTS = new Set(["delt", "rear", "bi", "tri", "calf", "ham", "quadiso", "bext", "abduct"]);
+    const mk = (s, i) => ({ s, i: i || 0 });
+    const ISO_ADD = { full: [mk("bi"), mk("tri"), mk("calf")], upper: [mk("rear"), mk("bi", 1), mk("tri", 1)], lower: [mk("quadiso"), mk("ham"), mk("abduct")], push: [mk("delt", 1), mk("tri", 1)], pull: [mk("rear"), mk("bi", 1)], legs: [mk("quadiso"), mk("abduct"), mk("calf", 1)], gluteA: [mk("ham")], gluteB: [mk("quadiso"), mk("abduct")] };
+    const HOLD_ADD = { full: [mk("hlow"), mk("hup")], upper: [mk("hup"), mk("hup", 1)], push: [mk("hup"), mk("hup", 1)], pull: [mk("hup"), mk("hup", 1)], lower: [mk("hlow"), mk("hlow", 1)], legs: [mk("hlow"), mk("hlow", 1)], gluteA: [mk("hlow"), mk("hlow", 1)], gluteB: [mk("hlow"), mk("hlow", 1)] };
+    function styleTpl(tpl, kind, style) {
+      if (!style || style === "mixed") return tpl;
+      let out = tpl.slice();
+      if (style === "compound") {
+        for (let k = out.length - 1; k >= 0 && out.length > 4; k--) if (ISO_SLOTS.has(out[k].s)) out.splice(k, 1);
+      } else if (style === "isolation") {
+        out = out.filter(x => x.s !== "power");
+        (ISO_ADD[kind] || []).forEach(a => { let i = a.i; while (out.some(x => x.s === a.s && x.i === i)) i++; if (i <= 3) out.push({ s: a.s, i }); });
+      } else if (style === "isometric") {
+        (HOLD_ADD[kind] || []).forEach(a => out.push({ s: a.s, i: a.i }));
+      }
+      return out;
+    }
+    const FAV_GROUPS = [["Quads & squats", ["squat", "gpress", "lunge", "quadiso"]], ["Glutes & hamstrings", ["hinge", "bstance", "glute", "sglute", "ham", "bext", "abduct"]], ["Chest", ["hpush"]], ["Back", ["hpull", "vpull", "rear"]], ["Shoulders", ["vpush", "delt"]], ["Arms", ["bi", "tri"]], ["Calves", ["calf"]], ["Core", ["core"]], ["Power & jumps", ["power"]], ["Isometric holds", ["hlow", "hup"]]];
     function favOptions(av) {
       return FAV_GROUPS.map(g => {
         const seen = {}, items = [];
@@ -7420,7 +7446,7 @@
     function buildPlan(p) {
       if (p.split === "custom" && p.custom) return buildCustom(p);
       const av = availOf(p), pools = {}, favs = new Set(p.fav || []);
-      Object.keys(LIBX).forEach(k => pools[k] = poolFor(k, av, favs));
+      Object.keys(LIBX).forEach(k => pools[k] = poolFor(k, av, favs, p.style));
       const weeks = [], n = p.days.length;
       for (let w = 1; w <= 12; w++) {
         const role = roleOf(w), block2 = w >= 7;
@@ -7428,7 +7454,7 @@
         const sessions = kinds.map((kind, si) => {
           const variants = KINDS[kind].v;
           const vi = (seen[kind] = (seen[kind] || 0) + 1) - 1;
-          const tpl = variants[vi % variants.length], used = {}, exs = [];
+          const tpl = styleTpl(variants[vi % variants.length], kind, p.style), used = {}, exs = [];
           tpl.forEach(sp => {
             const pool = pools[sp.s].list, favN = pools[sp.s].favN, len = pool.length;
             let base = pool[sp.i % len], pick = null, idx = sp.i % len;
@@ -7487,13 +7513,13 @@
     const persistSaved = a => wr(K_SAVED, a);
     const state = { plan: rd(K_PLAN), week: 1, built: null, short: {}, mode: "builder", savedId: null };
     const track = { sp: null, built: null, week: 1, short: {} };
-    const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "S", "R", "N", "P"], days: [0, 2, 4], fav: [], favOpen: false, mode: "auto", cust: {}, cOpen: -1, split: "full", runner: false, longDay: 6, unit: "kg" };
+    const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "S", "R", "N", "P"], days: [0, 2, 4], fav: [], favOpen: false, mode: "auto", style: "mixed", cType: "all", cust: {}, cOpen: -1, split: "full", runner: false, longDay: 6, unit: "kg" };
     if (state.plan) { state.mode = "plan"; state.built = buildPlan(state.plan); }
     const root = () => document.getElementById("gymRoot");
     const GOALN = { strength: "Strength & power", muscle: "Muscle size", balanced: "Balanced" };
     const eqLabel = p => { const av = availOf(p); return av.length ? EQ_ORDER.filter(k => av.includes(k) && k !== "N").map(k => EQ[k][0]).join(", ") || "Bench only" : "Bodyweight only"; };
     const gearBadges = gear => (gear.length ? gear : ["W"]).map(k => `<span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${EQ[k][1]}">${EQ[k][0]}</span>`).join(" ");
-    const summaryOf = p => GOALN[p.goal] + " · " + eqLabel(p) + " · " + (p.split === "custom" ? "Custom plan" : SPLITS[p.split].label) + " · " + p.days.map(d => DAYN[d]).join(", ") + (p.fav && p.fav.length ? " · " + p.fav.length + " favourites" : "");
+    const summaryOf = p => GOALN[p.goal] + " · " + eqLabel(p) + " · " + (p.split === "custom" ? "Custom plan" : SPLITS[p.split].label) + " · " + p.days.map(d => DAYN[d]).join(", ") + (p.style && p.style !== "mixed" && p.split !== "custom" ? " · " + STYLES.find(x => x[0] === p.style)[1] : "") + (p.fav && p.fav.length ? " · " + p.fav.length + " favourites" : "");
 
     // ---------- Suggestions from the log (My Plans only) ----------
     function repLow(reps) { const m = String(reps).match(/\d+/); return m ? parseInt(m[0], 10) : 1; }
@@ -7535,6 +7561,8 @@
     const chip = (on, attrs, label, sub) => `<button type="button" ${attrs} class="px-3 py-2 rounded-xl border text-sm font-medium text-left ${on ? chipOn : chipOff}" aria-pressed="${on}">${label}${sub ? `<span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${sub}</span>` : ""}</button>`;
     const card = "bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 sm:p-6 mb-4";
     const label = t => `<div class="text-sm font-semibold mb-2">${t}</div>`;
+    let bStep = 0;
+    const L = t => label((++bStep) + ". " + t);
 
     const gbPlan = () => ({ goal: gb.goal, exp: gb.exp, eq: gb.eq, runner: { on: gb.runner, longRunDay: gb.longDay } });
     const dayList = d => gb.cust[d] || (gb.cust[d] = []);
@@ -7546,8 +7574,8 @@
       return { t, freq, slotsHit };
     }
     function renderCustomSections(n) {
-      const p = gbPlan(), av = gb.eq, opts = favOptions(av);
-      let h = `<section class="${card}">${label("5. Build your sessions")}
+      const p = gbPlan(), av = gb.eq, opts = favOptions(av).map(g => [g[0], g[1].filter(e => gb.cType === "all" || typeOf(e.n) === gb.cType)]).filter(g => g[1].length);
+      let h = `<section class="${card}">${L("Build your sessions")}
         <p class="text-xs text-gray-500 mb-3">Add the exercises you want for each training day. They stay the same for all 12 weeks, with progression and deloads handled for you. You can change sets and reps, and reorder or remove anything. The list only shows exercises that fit your equipment.</p>
         ${n >= 2 && n <= 6 ? `<button type="button" data-g="cfill" class="px-3 py-2 rounded-xl border text-sm ${chipOff}">Start from a suggested plan</button><span class="text-xs text-gray-500 ml-2">Fills every day so you can edit it. This replaces what you have added.</span>` : '<p class="text-sm text-red-600">Pick 2 to 6 training days first.</p>'}</section>`;
       if (n < 2 || n > 6) return h;
@@ -7564,7 +7592,7 @@
         });
         const open = gb.cOpen === d;
         h += `<div class="mt-4"><button type="button" data-g="copen" data-v="${d}" aria-expanded="${open}" class="px-3 py-2 rounded-xl border text-sm font-medium ${open ? chipOn : chipOff}">${open ? "Close exercise list" : "+ Add exercises"}</button></div>`;
-        if (open) h += opts.map(g => `<div class="mt-4"><div class="text-sm font-semibold mb-2">${g[0]}</div><div class="grid sm:grid-cols-2 gap-2">${g[1].map(e => { const on = list.some(x => x.n === e.n); return `<button type="button" data-g="ctoggle" data-d="${d}" data-v="${esc(e.n)}" aria-pressed="${on}" class="px-3 py-2 rounded-xl border text-sm text-left ${on ? chipOn : chipOff}"><span class="font-medium">${on ? "✓ " : ""}${esc(e.n)}</span><span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${(e.eq.length ? e.eq.map(t => t.split("|").map(k => EQ[k][0]).join(" or ")) : ["Bodyweight"]).join(" + ")}</span></button>`; }).join("")}</div></div>`).join("");
+        if (open) h += `<div class="mt-4 flex flex-wrap items-center gap-2"><span class="text-xs text-gray-500">Show:</span>${[["all", "All"], ["compound", "Compound"], ["isolation", "Isolation"], ["isometric", "Isometric"]].map(c => chip(gb.cType === c[0], `data-g="ctype" data-v="${c[0]}"`, c[1])).join("")}</div>` + opts.map(g => `<div class="mt-4"><div class="text-sm font-semibold mb-2">${g[0]}</div><div class="grid sm:grid-cols-2 gap-2">${g[1].map(e => { const on = list.some(x => x.n === e.n); return `<button type="button" data-g="ctoggle" data-d="${d}" data-v="${esc(e.n)}" aria-pressed="${on}" class="px-3 py-2 rounded-xl border text-sm text-left ${on ? chipOn : chipOff}"><span class="font-medium">${on ? "✓ " : ""}${esc(e.n)}</span><span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${(e.eq.length ? e.eq.map(t => t.split("|").map(k => EQ[k][0]).join(" or ")) : ["Bodyweight"]).join(" + ")} · ${TYPE_LABEL[typeOf(e.n)]}</span></button>`; }).join("")}</div></div>`).join("");
         h += `</section>`;
       });
       const an = customAnalysis(), strengthGoal = gb.goal === "strength";
@@ -7579,13 +7607,14 @@
         bars += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}${strengthGoal ? "" : ` <span class="text-gray-400">(${bd[0]}–${bd[1]})</span>`}</span><span class="tabular-nums">${v} sets · ${txt}${an.freq[m] === 1 && v > 0 ? " · only 1 day" : ""}</span></div><div class="h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-2 ${col}" style="width:${Math.min(100, v / Math.max(25, bd[1]) * 100)}%"></div></div></div>`;
       });
       const missing = PATTERNS.filter(pt => !pt[1].some(sl => an.slotsHit[sl])).map(pt => pt[0]);
-      h += `<section class="${card}">${label("6. Muscle check")}
+      h += `<section class="${card}">${L("Muscle check")}
         <p class="text-xs text-gray-500 mb-3">${strengthGoal ? "Weekly sets per muscle, with half credit for helper muscles. Strength blocks need less volume, so there are no targets here." : "Weekly sets per muscle against the target for your level, with half credit for helper muscles. Calves and core are lighter by design."} This is only a guide. You can build your plan however you like.</p>
         <div class="grid sm:grid-cols-2 gap-x-6 gap-y-2">${bars}</div>
         <div class="mt-4 text-sm space-y-1.5">${lack.length ? `<div><span class="font-semibold text-amber-700 dark:text-amber-300">Lacking:</span> ${lack.join(", ")}</div>` : ""}${high.length ? `<div><span class="font-semibold text-red-700 dark:text-red-300">High:</span> ${high.join(", ")}</div>` : ""}${ok.length ? `<div><span class="font-semibold text-green-700 dark:text-green-300">${strengthGoal ? "Trained" : "On target"}:</span> ${ok.join(", ")}</div>` : ""}${missing.length ? `<div><span class="font-semibold">Movement patterns not covered:</span> ${missing.join(", ")}</div>` : `<div class="text-green-700 dark:text-green-300">All main movement patterns are covered.</div>`}</div></section>`;
       return h;
     }
     function renderBuilder() {
+      bStep = 0;
       const n = gb.days.length;
       const rec = recommend(n);
       const avail = Object.keys(SPLITS).filter(k => SPLITS[k].days.includes(n));
@@ -7596,24 +7625,25 @@
       const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
       const presets = [["gym", "Full gym"], ["dumbbell", "Dumbbells only"], ["kettlebell", "Kettlebells only"], ["bodyweight", "Bodyweight only"]];
       let h = `<section class="${card}">${label("How do you want to build your plan?")}<div class="grid sm:grid-cols-2 gap-2">${chip(gb.mode !== "custom", 'data-g="mode" data-v="auto"', "Build it for me", "Pick your days and split, and the plan is filled in for you")}${chip(gb.mode === "custom", 'data-g="mode" data-v="custom"', "Build my own", "Choose every exercise for each day, then see what is covered and what is lacking")}</div></section>`;
-      h += `<section class="${card}">${label("1. What equipment do you have access to?")}
+      h += `<section class="${card}">${L("What equipment do you have access to?")}
         <p class="text-xs text-gray-500 mb-3">Tap everything you can use. I will build the plan around it and label each exercise with the gear it needs. Bodyweight exercises are always included.</p>
         <div class="flex flex-wrap gap-2 mb-3"><span class="text-xs text-gray-500 self-center">Quick pick:</span>${presets.map(g => chip(same(gb.eq, EQ_PRESETS[g[0]]), `data-g="eqpreset" data-v="${g[0]}"`, g[1])).join("")}</div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${eqBtns.map(g => chip(gb.eq.includes(g[0]), `data-g="eq" data-v="${g[0]}"`, g[1])).join("")}</div>
         <div class="flex flex-wrap gap-1.5 mt-3 items-center"><span class="text-xs text-gray-500">Using:</span>${gearBadges(gb.eq.filter(k => k !== "N").length ? EQ_ORDER.filter(k => gb.eq.includes(k)) : [])}</div></section>`;
-      h += `<section class="${card}">${label("2. What is your goal?")}<div class="grid sm:grid-cols-3 gap-2">${goals.map(g => chip(gb.goal === g[0], `data-g="goal" data-v="${g[0]}"`, g[1], g[2])).join("")}</div></section>`;
-      h += `<section class="${card}">${label("3. Your lifting experience")}<div class="grid sm:grid-cols-3 gap-2">${exps.map(g => chip(gb.exp === g[0], `data-g="exp" data-v="${g[0]}"`, g[1])).join("")}</div></section>`;
-      h += `<section class="${card}">${label("4. Pick your training days")}<div class="flex flex-wrap gap-2">${DAYN.map((d, i) => chip(gb.days.includes(i), `data-g="day" data-v="${i}"`, d)).join("")}</div>
+      h += `<section class="${card}">${L("What is your goal?")}<div class="grid sm:grid-cols-3 gap-2">${goals.map(g => chip(gb.goal === g[0], `data-g="goal" data-v="${g[0]}"`, g[1], g[2])).join("")}</div></section>`;
+      h += `<section class="${card}">${L("Your lifting experience")}<div class="grid sm:grid-cols-3 gap-2">${exps.map(g => chip(gb.exp === g[0], `data-g="exp" data-v="${g[0]}"`, g[1])).join("")}</div></section>`;
+      if (gb.mode !== "custom") h += `<section class="${card}">${L("What style of exercises do you like?")}<p class="text-xs text-gray-500 mb-3">Compound lifts work many joints at once (squats, rows, presses). Isolation exercises work one muscle (curls, leg extensions, raises). Isometric exercises are holds (planks, wall sits, carries). The plan leans towards your choice where your equipment allows.</p><div class="grid sm:grid-cols-2 gap-2">${STYLES.map(g => chip(gb.style === g[0], `data-g="style" data-v="${g[0]}"`, g[1], g[2])).join("")}</div></section>`;
+      h += `<section class="${card}">${L("Pick your training days")}<div class="flex flex-wrap gap-2">${DAYN.map((d, i) => chip(gb.days.includes(i), `data-g="day" data-v="${i}"`, d)).join("")}</div>
         <p class="text-sm mt-3 ${n >= 2 && n <= 6 ? "text-gray-600 dark:text-gray-300" : "text-red-600"}">${n < 2 ? "Pick at least 2 days." : n > 6 ? "Pick no more than 6 days. Everyone needs rest." : esc(rec.text)}</p></section>`;
       if (gb.mode === "custom") { h += renderCustomSections(n); } else {
-      h += `<section class="${card}">${label("5. Choose your split")}${n >= 2 && n <= 6 ? `<div class="grid sm:grid-cols-2 gap-2">${avail.map(k => chip(gb.split === k, `data-g="split" data-v="${k}"`, SPLITS[k].label + (rec && rec.split === k ? " · Recommended" : ""), SPLITS[k].note)).join("")}</div>` : '<p class="text-sm text-gray-500">Pick 2 to 6 training days first.</p>'}</section>`;
+      h += `<section class="${card}">${L("Choose your split")}${n >= 2 && n <= 6 ? `<div class="grid sm:grid-cols-2 gap-2">${avail.map(k => chip(gb.split === k, `data-g="split" data-v="${k}"`, SPLITS[k].label + (rec && rec.split === k ? " · Recommended" : ""), SPLITS[k].note)).join("")}</div>` : '<p class="text-sm text-gray-500">Pick 2 to 6 training days first.</p>'}</section>`;
       const favOpts = favOptions(gb.eq), nFav = gb.fav.filter(n => favOpts.some(g => g[1].some(e => e.n === n))).length;
-      h += `<section class="${card}">${label("6. Your favourite exercises (optional)")}
+      h += `<section class="${card}">${L("Your favourite exercises (optional)")}
         <p class="text-xs text-gray-500 mb-3">Tick the exercises you like or want to do. They go first in each muscle group, and the plan builds around them. Anything you skip is filled in for you. The list only shows exercises that fit your equipment.</p>
         <div class="flex flex-wrap items-center gap-2"><button type="button" data-g="favopen" class="px-3 py-2 rounded-xl border text-sm font-medium ${gb.favOpen ? chipOn : chipOff}" aria-expanded="${gb.favOpen}">${gb.favOpen ? "Hide exercise list" : "Choose exercises"}${nFav ? " · " + nFav + " ticked" : ""}</button>${nFav ? `<button type="button" data-g="favclear" class="px-3 py-2 rounded-xl border text-sm ${chipOff}">Clear all</button>` : ""}</div>
-        ${gb.favOpen ? favOpts.map(g => `<div class="mt-4"><div class="text-sm font-semibold mb-2">${g[0]}</div><div class="grid sm:grid-cols-2 gap-2">${g[1].map(e => { const on = gb.fav.includes(e.n); return `<button type="button" data-g="fav" data-v="${esc(e.n)}" aria-pressed="${on}" class="px-3 py-2 rounded-xl border text-sm text-left ${on ? chipOn : chipOff}"><span class="font-medium">${on ? "★ " : ""}${esc(e.n)}</span><span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${(e.eq.length ? e.eq.map(t => t.split("|").map(x => EQ[x][0]).join(" or ")) : ["Bodyweight"]).join(" + ")}</span></button>`; }).join("")}</div></div>`).join("") : ""}</section>`;
+        ${gb.favOpen ? favOpts.map(g => `<div class="mt-4"><div class="text-sm font-semibold mb-2">${g[0]}</div><div class="grid sm:grid-cols-2 gap-2">${g[1].map(e => { const on = gb.fav.includes(e.n); return `<button type="button" data-g="fav" data-v="${esc(e.n)}" aria-pressed="${on}" class="px-3 py-2 rounded-xl border text-sm text-left ${on ? chipOn : chipOff}"><span class="font-medium">${on ? "★ " : ""}${esc(e.n)}</span><span class="block text-xs font-normal ${on ? "text-white/80" : "text-gray-500"}">${(e.eq.length ? e.eq.map(t => t.split("|").map(x => EQ[x][0]).join(" or ")) : ["Bodyweight"]).join(" + ")} · ${TYPE_LABEL[typeOf(e.n)]}</span></button>`; }).join("")}</div></div>`).join("") : ""}</section>`;
       }
-      h += `<section class="${card}">${label("7. A few extras")}
+      h += `<section class="${card}">${L("A few extras")}
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-g="runner" ${gb.runner ? "checked" : ""}> I also run, so keep my legs fresh for running</label>
         ${gb.runner ? `<div class="mt-3 text-sm"><label class="block mb-1">Which day is your long run?</label><select data-g="longDay" class="px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800">${DAYF.map((d, i) => `<option value="${i}" ${gb.longDay === i ? "selected" : ""}>${d}</option>`).join("")}</select>
         <p class="text-xs text-gray-500 mt-1">Leg sessions get a little less volume, and I will flag any heavy leg day the day before your long run.</p></div>` : ""}
@@ -7677,7 +7707,7 @@
         s.exs.forEach((e, ei) => {
           const sets = sh ? shortSets(e, p.goal) : e.sets, key = W.w + "|" + s.si + "|" + ei;
           const unit = e.unit === "sec" ? "sec" : "reps";
-          h += `<div class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3"><div class="flex flex-wrap items-baseline justify-between gap-1"><div class="font-semibold">${ei + 1}. ${e.fav ? '<span class="text-amber-500" title="Your favourite">★</span> ' : ""}${esc(e.name)} <span class="ml-1 whitespace-nowrap">${gearBadges(e.gear)}</span></div>
+          h += `<div class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3"><div class="flex flex-wrap items-baseline justify-between gap-1"><div class="font-semibold">${ei + 1}. ${e.fav ? '<span class="text-amber-500" title="Your favourite">★</span> ' : ""}${esc(e.name)} <span class="ml-1 whitespace-nowrap">${gearBadges(e.gear)}</span>${typeOf(e.name) !== "compound" ? ` <span class="text-[11px] text-gray-500">${TYPE_LABEL[typeOf(e.name)]}</span>` : ""}</div>
             <div class="text-sm tabular-nums text-gray-600 dark:text-gray-300">${sets} × ${esc(e.reps)} · rest ${sh && p.goal === "muscle" ? "45–60 s" : esc(e.rest)}</div></div>`;
           if (trk) {
             h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-0.5">${esc(suggest(p, W.w, e, role, log))}</div>`;
@@ -7824,6 +7854,8 @@
       else if (g === "day") { const i = parseInt(v, 10); const k = gb.days.indexOf(i); if (k >= 0) gb.days.splice(k, 1); else gb.days.push(i); gb.days.sort((a, b) => a - b); const rec = recommend(gb.days.length); if (rec) gb.split = rec.split; render(); }
       else if (g === "split") { gb.split = v; render(); }
       else if (g === "mode") { gb.mode = v; render(); }
+      else if (g === "style") { gb.style = v; render(); }
+      else if (g === "ctype") { gb.cType = v; keepScroll(); }
       else if (g === "copen") { const d = parseInt(v, 10); gb.cOpen = gb.cOpen === d ? -1 : d; keepScroll(); }
       else if (g === "ctoggle") { const d = parseInt(t.getAttribute("data-d"), 10), l = dayList(d), k = l.findIndex(x => x.n === v); if (k >= 0) l.splice(k, 1); else { const df = customDefaults(v, gbPlan()); l.push({ n: v, sets: df.sets, reps: df.reps }); } keepScroll(); }
       else if (g === "cdel") { dayList(parseInt(t.getAttribute("data-d"), 10)).splice(parseInt(t.getAttribute("data-i"), 10), 1); keepScroll(); }
@@ -7841,7 +7873,7 @@
       else if (g === "fav") { const k = gb.fav.indexOf(v); if (k >= 0) gb.fav.splice(k, 1); else gb.fav.push(v); const y = window.scrollY; render(); window.scrollTo({ top: y }); }
       else if (g === "build") {
         const n = gb.days.length; if (n < 2 || n > 6) return;
-        state.plan = { v: 1, fav: gb.fav.slice(), goal: gb.goal, exp: gb.exp, eq: gb.eq.slice(), split: gb.split, days: gb.days.slice(), unit: gb.unit, runner: { on: gb.runner, longRunDay: gb.longDay } };
+        state.plan = { v: 1, style: gb.style, fav: gb.fav.slice(), goal: gb.goal, exp: gb.exp, eq: gb.eq.slice(), split: gb.split, days: gb.days.slice(), unit: gb.unit, runner: { on: gb.runner, longRunDay: gb.longDay } };
         state.built = buildPlan(state.plan); state.week = 1; state.short = {}; state.mode = "plan"; state.savedId = null;
         if (gb.mode === "custom") {
           if (!customReady()) return;
@@ -7900,13 +7932,13 @@
     }
     window.renderGym = function () { init(); render(); };
     window.__gymMy = { append: appendMyPlans };
-    window.__gym = { buildPlan, LIBX, KINDS, SPLITS, state, track, gb, weekSets, suggest, recommend, render, sessionMinutes, loadSaved, openTrack };
+    window.__gym = { typeOf, buildPlan, LIBX, KINDS, SPLITS, state, track, gb, weekSets, suggest, recommend, render, sessionMinutes, loadSaved, openTrack };
     if (document.readyState !== "loading") init(); else document.addEventListener("DOMContentLoaded", init);
   })();
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "2.8";
+    const APP_VERSION = "2.9";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
