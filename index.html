@@ -2904,7 +2904,7 @@
       const chance = x => Math.random() < x;
       const long = race === "half" || race === "marathon";
       if (type === "short") {
-        if (p < 0.30) return chance(0.6) ? "hills" : null;
+        if (p < 0.30) return chance(0.10) ? "hills" : null;
         if (p < 0.75) return chance(0.4) ? "pyramid" : null;
         return null;
       }
@@ -8060,7 +8060,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.1";
+    const APP_VERSION = "3.2";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
