@@ -793,7 +793,7 @@
               <option value="4">Friday</option>
               <option value="6">Sunday</option>
             </select>
-            <p class="text-[11px] text-gray-500 mt-1">Shown when you run all 7 days — two quality sessions + one long run.</p>
+            <p class="text-[11px] text-gray-500 mt-1">Shown when you run all 7 days — used as the second quality day when the week needs one (kept 2+ easy days from the first).</p>
           </div>
         </div>
       </div>
@@ -801,7 +801,7 @@
       <p id="structureNote" class="text-sm text-gray-500 dark:text-gray-400 mb-3">
         Structure: <strong>1 Long Run</strong> + <strong>1 Quality Workout</strong> per week. Extra days = Easy.
         Min days: 5K/10K = 2 · Half = 3 · Marathon = 4.
-        Quality share stays flexible (~70/30 to 90/10 easy/quality); week header shows the split.
+        Quality is capped at 90 min at pace per week (less for lower mileage; the share shrinks as volume grows), max 45 min per session, with 2+ easy days between quality days. Big weeks split across a second day or the long run.
       </p>
 </section>
 
@@ -2945,6 +2945,45 @@
       return { title: ex.title, intensityKm: Number(Math.max(0, ex.totalKm - w1 - c1).toFixed(1)), totalKm: ex.totalKm, totalMin: ex.totalMin, steps };
     }
 
+    // ===== QUALITY MINUTES MODEL =====
+    // Quality = time spent AT pace (reps, tempo, race-pace, fast-finish). Warm-up, cool-down and floats don't count.
+    // Weekly ceiling 90 min for everyone; smaller-volume runners get a higher share, larger-volume a lower share.
+    const QUALITY_WEEK_MAX = 90, QUALITY_SESSION_MAX = 45, QUALITY_MIN_SESSION = 12;
+    function qualityShareCurve(weekMin) {
+      return Math.min(0.25, Math.max(0.12, 0.25 - ((weekMin - 180) / 540) * 0.13));
+    }
+    function qualityPaceSec(type, race) {
+      const p = PMdl();
+      if (type === "short") return p.r600;
+      if (type === "medium") {
+        if (race === "marathon") return p.M;
+        if (race === "half") return (p.M + p.T) / 2;
+        return (p.mile + p.T) / 2;
+      }
+      return p.T;
+    }
+    function buildFullWorkoutCapped(type, race, timeCapMin, progress, qMin, maxSessionKm) {
+      // Try the scheduled type first; if its smallest version still overshoots the minutes budget, fall back to another type
+      const alts = [type].concat(["short", "tempo", "medium"].filter(t => t !== type && !(race === "5k" && t === "tempo")));
+      let best = null;
+      for (const t of alts) {
+        const paceSec = qualityPaceSec(t, race);
+        let targetKm = Math.max(1.5, (qMin * 60) / paceSec);
+        let full = null, mins = 0;
+        for (let i = 0; i < 8; i++) {
+          full = buildFullWorkout(t, race, timeCapMin, progress, Number(targetKm.toFixed(1)), maxSessionKm);
+          mins = ((full.intensityKm || 0) * paceSec) / 60;
+          if (mins <= qMin * 1.12 + 1 || targetKm <= 1.5) break;
+          targetKm = Math.max(1.5, targetKm * 0.85);
+        }
+        full.qMin = Math.round(mins);
+        full.qType = t;
+        if (!best || full.qMin < best.qMin) best = full;
+        if (mins <= qMin * 1.12 + 1) { best = full; break; }
+      }
+      return best;
+    }
+
     function buildFullWorkout(type, race, timeCapMin, progress, targetWorkKm, maxSessionKm) {
       progress = progress == null ? 0.5 : progress;
       const easyPace = getEasyPace();
@@ -3004,7 +3043,7 @@
       return w;
     }
 
-    function pickLongRunStructure(race, longRunKm, progress, goalPaceStr, easyPace) {
+    function pickLongRunStructure(race, longRunKm, progress, goalPaceStr, easyPace, maxQualMin) {
       // Structured long runs: race-pace blocks with 1 km floats, scaled to race + long-run length.
       // Caller decides easy-only weeks (every second long run).
       const rp = goalPaceStr;
@@ -3077,10 +3116,19 @@
       }
 
       const structures = [];
+      const qInfo = []; // parallel to structures: { min, km } of pace work
+      const capQ = maxQualMin > 0 ? maxQualMin : 999;
 
       // Primary: Race-pace long run (middle → late block)
       if (progress >= 0.20 && longRunKm >= (race === "marathon" ? 16 : race === "half" ? 14 : 10)) {
         const rec = racePaceRecipe();
+        while (rec.reps > 2 && rec.reps * rec.min > capQ) {
+          rec.reps--;
+          rec.workKm = kmAtRp(rec.reps * rec.min);
+          rec.floatKm = Math.max(0, rec.reps - 1);
+          rec.blockKm = Number((rec.workKm + rec.floatKm).toFixed(1));
+        }
+      if (rec.reps * rec.min <= capQ * 1.05) {
         const wu = Number(Math.min(8, Math.max(2, longRunKm * 0.22)).toFixed(1));
         let cd = Number((longRunKm - wu - rec.blockKm).toFixed(1));
         if (cd < 1.5) {
@@ -3104,10 +3152,13 @@
             ? [`Fueling: practice gel/drink during this session — same products as race day`]
             : [])
         ]);
+        qInfo.push({ min: rec.reps * rec.min, km: rec.workKm });
+      }
       }
 
       // 4-3-2-1 for longer half/marathon long runs (late block variety)
-      if ((race === "half" || race === "marathon") && longRunKm >= 26 && progress >= 0.35) {
+      const cutMin = ((6.5 * _pm.cut1 + 5 * _pm.cut2 + 3.2 * _pm.cut3 + 1.6 * _pm.cut4) / 60);
+      if ((race === "half" || race === "marathon") && longRunKm >= 26 && progress >= 0.35 && cutMin <= capQ * 1.05) {
         const cdCut = Number(Math.max(1.5, longRunKm - 26.1).toFixed(1));
         structures.push([
           `The 4-3-2-1 Cutdown Long Run`,
@@ -3123,11 +3174,14 @@
           `Total ≈ ${longRunKm} km`,
           `Fueling: practice gel/drink from ~40–45 min, then every 20–25 min`
         ]);
+        qInfo.push({ min: cutMin, km: 16.3 });
       }
 
       // Fast-finish long run: easy start, strong last stretch (mid-block variety)
       if (progress >= 0.15 && progress <= 0.85 && longRunKm >= 14) {
-        const finKm = Number(Math.min(longRunKm * 0.25, race === "marathon" ? 8 : 6).toFixed(1));
+        const _finP0 = (race === "half" || race === "marathon") ? _pm.cut2 : _pm.cut3;
+        const finKm = Number(Math.min(longRunKm * 0.25, race === "marathon" ? 8 : 6, (capQ * 60) / _finP0).toFixed(1));
+      if (finKm >= 2) {
         const midKm = Number((finKm * 0.5).toFixed(1));
         const easyKm = Number((longRunKm - finKm - midKm).toFixed(1));
         const finP = (race === "half" || race === "marathon") ? cut2 : cut3;
@@ -3139,6 +3193,8 @@
           `Total ≈ ${longRunKm} km`,
           `· Keep the first part relaxed. The last stretch should feel strong but controlled.`
         ]);
+        qInfo.push({ min: (finKm * _finP0) / 60, km: finKm });
+      }
       }
 
       // Alternating fartlek (earlier structured option / shorter long runs)
@@ -3152,7 +3208,8 @@
         fartlekCd = Number((longRunKm - fartlekWu - fartlekWorkKm).toFixed(1));
       }
       const adjustedReps = Math.max(4, Math.round(fartlekWorkKm / 0.85));
-      if (progress >= 0.12 && longRunKm >= 12) {
+      const fartlekMin = (adjustedReps * 0.85 * _pm.T) / 60;
+      if (progress >= 0.12 && longRunKm >= 12 && fartlekMin <= capQ * 1.05) {
         structures.push([
           `Alternating Fartlek Long Run`,
           `1. Warm-up: ${fartlekWu} km @ ${easyPace}/km`,
@@ -3165,19 +3222,24 @@
             ? [`Fueling: practice mid-run nutrition on this long run`]
             : [])
         ]);
+        qInfo.push({ min: fartlekMin, km: adjustedReps * 0.85 });
       }
 
       if (!structures.length) {
-        return [
+        const easyOnly = [
           `Easy long run @ ${getLongPace()}/km`,
           `${longRunKm} km total`
         ];
+        easyOnly.qMin = 0; easyOnly.qKm = 0;
+        return easyOnly;
       }
       // Prefer race-pace structures when progress is higher
-      if (progress >= 0.35 && structures[0][0].startsWith("Race-Pace")) {
-        return structures[0];
-      }
-      return structures[randInt(0, structures.length - 1)];
+      let pickIdx = randInt(0, structures.length - 1);
+      if (progress >= 0.35 && structures[0][0].startsWith("Race-Pace")) pickIdx = 0;
+      const picked = structures[pickIdx];
+      picked.qMin = Math.round(qInfo[pickIdx].min);
+      picked.qKm = Number(qInfo[pickIdx].km.toFixed(1));
+      return picked;
     }
 
 
@@ -3519,38 +3581,61 @@
         else maxEasyPct = 0.75 + Math.random() * 0.10;
 
         const maxEasyKm = Math.max(4, Math.round(raceDist * maxEasyPct));
-        const intensityPct = is5k ? 0.15 + Math.random() * 0.18 : 0.10 + Math.random() * 0.20;
-        const intensityBudget = Math.round(weekVol * intensityPct * 10) / 10;
-        const includeRacePace = !is5k && !isTaper && !isRecovery && !isRaceWeek && progress > 0.22 && (currentRace === "10k" || currentRace === "half" || currentRace === "marathon");
+        // ===== Quality budget (minutes at pace, max 90/week for everyone) =====
+        const gapC = (x, y) => { const g = Math.abs(x - y) % 7; return Math.min(g, 7 - g); };
+        const qGapOK = (x, y) => gapC(x, y) >= 3;          // ≥2 easy/rest days between quality days
+        const lrSlotIsLong = !is5k || dualQuality;
+        const noQualityWeek = isTaper || isRecovery || isRaceWeek;
+        const wkMinutesTotal = weekVol * EASY_SEC() / 60;
+        const wkQBase = Math.min(QUALITY_WEEK_MAX, qualityShareCurve(wkMinutesTotal) * wkMinutesTotal);
+        const weeklyQMin = noQualityWeek ? 0 : Math.round(wkQBase * (0.65 + 0.35 * progress));
 
-        let lrIntensityKm = 0;
-        if (includeRacePace) {
-          lrIntensityKm = Number((intensityBudget * (0.35 + Math.random() * 0.2)).toFixed(1));
-          lrIntensityKm = Math.min(lrIntensityKm, Number((longRunKm * 0.55).toFixed(1)));
+        let lrQMin = 0, q1Min = 0, q2Min = 0, q2Day = null;
+        if (weeklyQMin >= QUALITY_MIN_SESSION) {
+          const lrOK = lrSlotIsLong && !is5k && (w % 2 === 1) && progress >= 0.18 && longRunKm >= 12 && qGapOK(workoutDay, longRunDay);
+          if (lrOK) {
+            const lrTry = Math.min(QUALITY_SESSION_MAX, Math.round(weeklyQMin * 0.5));
+            const q1Try = Math.min(QUALITY_SESSION_MAX, weeklyQMin - lrTry);
+            if (lrTry >= QUALITY_MIN_SESSION && q1Try >= QUALITY_MIN_SESSION) { lrQMin = lrTry; q1Min = q1Try; }
+          }
+          if (!lrQMin) {
+            const wantSplit = weeklyQMin > QUALITY_SESSION_MAX || (is5k && weeklyQMin >= 30);
+            if (wantSplit) {
+              const pref = dualQuality ? workoutDay2 : (is5k ? longRunDay : null);
+              const cands = runDays.filter(d => d !== workoutDay && qGapOK(workoutDay, d) && (d !== longRunDay || (is5k && !dualQuality)));
+              cands.sort((x, y) => {
+                const px = x === pref ? 0 : 1, py = y === pref ? 0 : 1;
+                if (px !== py) return px - py;
+                const lx = lrSlotIsLong ? gapC(x, longRunDay) : 9, ly = lrSlotIsLong ? gapC(y, longRunDay) : 9;
+                if (lx !== ly) return ly - lx;
+                return gapC(workoutDay, y) - gapC(workoutDay, x);
+              });
+              if (cands.length) q2Day = cands[0];
+            }
+            if (q2Day != null) {
+              q1Min = Math.min(QUALITY_SESSION_MAX, Math.ceil(weeklyQMin / 2));
+              q2Min = Math.min(QUALITY_SESSION_MAX, weeklyQMin - q1Min);
+            } else {
+              q1Min = Math.min(QUALITY_SESSION_MAX, weeklyQMin);
+            }
+          }
         }
-        const qualityPool = Math.max(0, Number((intensityBudget - lrIntensityKm).toFixed(1)));
-        // Two quality sessions: 5K default, or any race when running all 7 days
-        const twoQuality = is5k || dualQuality;
-        let qualityTargetKm = twoQuality ? Math.max(2, Number((qualityPool * 0.55).toFixed(1))) : qualityPool;
-        let qualityTargetKm2 = twoQuality ? Math.max(2, Number((qualityPool - qualityTargetKm).toFixed(1))) : 0;
-        // Weekday time cap: size quality work so the full session can use the window
-        if (twoQuality && timeCap > 0) {
-          const easyPaceSecQ = EASY_SEC();
-          const windowWork = Math.max(2.5, Number((((timeCap * 60) / easyPaceSecQ) - 3).toFixed(1)));
-          qualityTargetKm = Math.max(qualityTargetKm, Number((windowWork * (0.55 + progress * 0.35)).toFixed(1)));
-          qualityTargetKm2 = Math.max(qualityTargetKm2, Number((windowWork * (0.50 + progress * 0.35)).toFixed(1)));
-        }
+        const hasQ2 = q2Day != null && q2Min >= QUALITY_MIN_SESSION;
+        if (!hasQ2) q2Day = null;
+        let weekQMinUsed = 0;
+        // Notional km of work per session (only used to size the week's volume split)
+        const estQ1 = q1Min > 0 ? q1Min : Math.min(QUALITY_SESSION_MAX, Math.round(wkQBase * 0.6));
+        const qualityTargetKm = Math.max(2, Number(((estQ1 * 60) / qualityPaceSec("medium", currentRace)).toFixed(1)));
+        const qualityTargetKm2 = hasQ2 ? Math.max(2, Number(((q2Min * 60) / qualityPaceSec("medium", currentRace)).toFixed(1))) : 0;
 
-        // 7-day: long + 2 quality; 5K (<7 days): 2 quality; else: long + 1 quality
-        const keySessionDays = dualQuality ? 3 : 2;
+        // Key sessions that sit outside the easy-day pool: quality day, long run (if a real long run), 2nd quality day
+        const keySessionDays = 1 + (lrSlotIsLong ? 1 : 0) + (hasQ2 ? 1 : 0) + ((is5k && !dualQuality && !hasQ2) ? 0 : 0);
         const remainingDays = Math.max(0, runDays.length - keySessionDays);
         const estQualityTotal = Math.max(qualityTargetKm + 3.5, qualityTargetKm * 1.35 + 2);
-        const estQualityTotal2 = twoQuality
+        const estQualityTotal2 = hasQ2
           ? Math.max(qualityTargetKm2 + 3.5, qualityTargetKm2 * 1.35 + 2)
           : 0;
-        const nonEasyVol = dualQuality
-          ? longRunKm + estQualityTotal + estQualityTotal2
-          : (is5k ? estQualityTotal + estQualityTotal2 : longRunKm + estQualityTotal);
+        const nonEasyVol = (lrSlotIsLong ? longRunKm : 0) + estQualityTotal + estQualityTotal2;
         const remainingVol = Math.max(0, weekVol - nonEasyVol);
         // Long run must stay strictly longest: any other day ≤ long − 1.5 km
         const maxNonLongKm = is5k ? Math.min(14, Math.max(8, Number((longRunKm || 10) * 0.9))) : Math.max(4, Number((longRunKm - 0.5).toFixed(1)));
@@ -3602,7 +3687,7 @@
             // 5K with fewer than 7 days: this slot is Quality 2 (no long run).
             // 7-day weeks (any race): real long run here.
             if (is5k && !dualQuality) {
-              if (isTaper || isRecovery) {
+              if (isTaper || isRecovery || !(hasQ2 && q2Day === d)) {
                 let km = Number(Math.min(maxEasyKm, Math.max(4, easyKm + (randInt(-1, 0) * 0.1))).toFixed(1));
                 if (cap > 0) km = Math.min(km, maxKmToday);
                 days.push({
@@ -3614,11 +3699,12 @@
                 });
               } else {
                 const qMax2 = 0;
-                const full = buildFullWorkout(qType2, currentRace, cap, progress, qualityTargetKm2, qMax2);
+                const full = buildFullWorkoutCapped(qType2, currentRace, cap, progress, q2Min, qMax2);
                 weekIntensityUsed += full.intensityKm || 0;
+                weekQMinUsed += full.qMin || 0;
                 let qKm2 = Number((full.totalKm || 0).toFixed(1));
                 days.push({
-                  day: d, type: qType2, title: full.title + " (Quality 2)",
+                  day: d, type: full.qType || qType2, title: full.title + " (Quality 2)",
                   date: dayDate, km: qKm2, steps: full.steps
                 });
               }
@@ -3632,18 +3718,20 @@
               // Every second long run in the block stays fully easy (recovery / aerobic volume).
               // Structured RP / cutdown / fartlek on the other weeks, mainly mid → late block.
               const structuredLongWeek = (w % 2 === 1) && !isRecovery && !isTaper && !isRaceWeek;
-              const canStructure = structuredLongWeek && progress >= 0.18 && lrKm >= longRunKm * 0.80 && !is5k;
+              const canStructure = structuredLongWeek && lrQMin > 0 && progress >= 0.18 && lrKm >= longRunKm * 0.80 && !is5k;
               // Marathon protocol: fast-finish long (Zone 2 then threshold) on alternate structured weeks
-              if (currentRace === "marathon" && canStructure && progress >= 0.25 && Math.random() < 0.45) {
+              const thrMax = Number(((lrQMin * 60) / PMdl().T).toFixed(1));
+              if (currentRace === "marathon" && canStructure && progress >= 0.25 && thrMax >= 3 && Math.random() < 0.45) {
                 const easyPart = Number(Math.max(10, lrKm * 0.75).toFixed(1));
-                const thrPart = Number(Math.max(3, Math.min(8, lrKm - easyPart)).toFixed(1));
+                const thrPart = Number(Math.max(3, Math.min(8, lrKm - easyPart, thrMax)).toFixed(1));
                 steps = [
                   `Fast-finish long (marathon protocol)`,
                   `1. ${easyPart} km @ ${getLongPace()}/km`,
                   `2. Final ${thrPart} km @ ${PR(PMdl().T)}/km`,
                   `Session total ≈ ${lrKm} km · ${timeRange}`
                 ];
-                weekIntensityUsed += Number((thrPart * 0.9).toFixed(1));
+                weekIntensityUsed += thrPart;
+                weekQMinUsed += Math.round((thrPart * PMdl().T) / 60);
                 const proto = RACE_PROTOCOLS.marathon;
                 if (proto?.gut) steps.push(`· ${proto.gut}`);
                 days.push({ day: d, type: "long", title: "Fast-Finish Long Run", date: dayDate, km: Number(lrKm.toFixed(1)), steps });
@@ -3651,11 +3739,12 @@
               }
               if (canStructure) {
                 steps = pickLongRunStructure(
-                  currentRace, lrKm, progress, formatPace(goalPaceSec), easyPace
+                  currentRace, lrKm, progress, formatPace(goalPaceSec), easyPace, lrQMin
                 );
                 steps.push(`Session total ≈ ${lrKm} km · ${timeRange}`);
                 // Count ~35–50% of intensity budget for a structured long
-                weekIntensityUsed += lrIntensityKm > 0 ? lrIntensityKm : Number((lrKm * 0.25).toFixed(1));
+                weekIntensityUsed += steps.qKm || 0;
+                weekQMinUsed += steps.qMin || 0;
               } else {
                 steps = [`Easy long run @ ${getLongPace()}/km`];
                 steps.push(`${lrKm} km total · ≈ ${timeRange}`);
@@ -3688,20 +3777,21 @@
               });
             } else {
               const qMax = is5k ? 0 : Math.max(4, Number((longRunKm - 0.5).toFixed(1)));
-              const full = buildFullWorkout(qType, currentRace, cap, progress, qualityTargetKm, qMax);
+              const full = buildFullWorkoutCapped(qType, currentRace, cap, progress, Math.max(q1Min, QUALITY_MIN_SESSION), qMax);
               weekIntensityUsed += full.intensityKm || 0;
+              weekQMinUsed += full.qMin || 0;
               let qKm = Number((full.totalKm || 0).toFixed(1));
               if (qMax > 0) qKm = Math.min(qKm, qMax);
               days.push({
                 day: d,
-                type: qType,
-                title: (is5k || dualQuality) ? full.title + " (Quality 1)" : full.title,
+                type: full.qType || qType,
+                title: (hasQ2 || lrQMin > 0) ? full.title + " (Quality 1)" : full.title,
                 date: dayDate,
                 km: qKm,
                 steps: full.steps
               });
             }
-          } else if (dualQuality && d === workoutDay2 && !isRaceWeek) {
+          } else if (hasQ2 && d === q2Day && !isRaceWeek) {
             if (isTaper || isRecovery) {
               let km = Number(Math.min(maxEasyKm, Math.max(4, easyKm + (randInt(-1, 0) * 0.1))).toFixed(1));
               if (cap > 0) km = Math.min(km, maxKmToday);
@@ -3714,12 +3804,13 @@
               });
             } else {
               const qMax2 = Math.max(4, Number((longRunKm - 0.5).toFixed(1)));
-              const full = buildFullWorkout(qType2, currentRace, cap, progress, qualityTargetKm2, qMax2);
+              const full = buildFullWorkoutCapped(qType2, currentRace, cap, progress, q2Min, qMax2);
               weekIntensityUsed += full.intensityKm || 0;
+              weekQMinUsed += full.qMin || 0;
               let qKm2 = Number((full.totalKm || 0).toFixed(1));
               if (qMax2 > 0) qKm2 = Math.min(qKm2, qMax2);
               days.push({
-                day: d, type: qType2, title: full.title + " (Quality 2)",
+                day: d, type: full.qType || qType2, title: full.title + " (Quality 2)",
                 date: dayDate, km: qKm2, steps: full.steps
               });
             }
@@ -4036,6 +4127,7 @@
         const easyShow = Number(Math.max(0, actualVol - intensityShow).toFixed(1));
         const qualityPct = actualVol > 0 ? Math.round((intensityShow / actualVol) * 100) : 20;
         const easyPct = 100 - qualityPct;
+        const qualityMinShow = Math.round(weekQMinUsed);
 
         // Absolute final rule: no easy/quality day ≥ long run (km field + step text)
         enforceLongestLongRun(days, is5k);
@@ -4073,6 +4165,7 @@
           intensityKm: intensityShow,
           easyKm: easyShow,
           qualityPct,
+          qualityMin: qualityMinShow,
           easyPct,
           volumeNote,
           isRecovery,
@@ -4107,6 +4200,7 @@
           intensityKm: wk.intensityKm,
           easyKm: wk.easyKm,
           qualityPct: wk.qualityPct,
+          qualityMin: wk.qualityMin,
           easyPct: wk.easyPct,
           volumeNote: wk.volumeNote || null,
           isRecovery: wk.isRecovery,
@@ -4212,7 +4306,7 @@
               </div>
               <span class="text-sm text-gray-500 text-right">
                 ~${wk.volume} km <span class="text-xs">(sum of sessions)</span>
-                ${wk.intensityKm != null ? `<span class="block text-xs">~${wk.easyKm || "—"} easy / ~${wk.intensityKm} quality (~${wk.easyPct ?? 80}/${wk.qualityPct ?? 20})</span>` : ""}
+                ${wk.intensityKm != null ? `<span class="block text-xs">~${wk.easyKm || "—"} easy / ~${wk.intensityKm} quality (~${wk.easyPct ?? 80}/${wk.qualityPct ?? 20})${wk.qualityMin ? ` · ~${wk.qualityMin} min at pace` : ""}</span>` : ""}
               </span>
             </div>
             ${checklist}
@@ -4260,6 +4354,7 @@
       wk.volume = Number(wk.days.reduce((s, d) => s + (Number(d.km) || 0), 0).toFixed(1));
       wk.easyKm = wk.volume;
       wk.qualityPct = 0;
+      wk.qualityMin = 0;
       wk.easyPct = 100;
       renderGeneratedPlanUI(lastGeneratedPlan.weeks);
       const st = document.getElementById("generateStatus");
@@ -7965,7 +8060,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.0";
+    const APP_VERSION = "3.1";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
