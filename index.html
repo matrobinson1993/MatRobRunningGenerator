@@ -5524,7 +5524,7 @@
       }
 
       // Prefer options that land ≥90% of the cap; otherwise the largest that still fits
-      function pickBestOption(options, scoreFn) {
+      function pickBestOption(options, scoreFn, groupBy) {
         const scored = options.map(opt => {
           const s = scoreFn(opt);
           return { opt, ...s };
@@ -5535,6 +5535,14 @@
         // Among pool, prefer closest to the cap (largest metric)
         pool.sort((a, b) => sessionMetric(b.tMin, b.tKm) - sessionMetric(a.tMin, a.tKm));
         const topMetric = sessionMetric(pool[0].tMin, pool[0].tKm);
+        if (groupBy) {
+          // Best fit within each group (e.g. 400 / 600 / 800), then pick randomly among groups that fit nearly as well.
+          // Without this the group with the most rep options (400s) always wins the "closest to the cap" contest.
+          const bestPer = {};
+          pool.forEach(sc => { const k = groupBy(sc.opt); if (!bestPer[k]) bestPer[k] = sc; });
+          const cands = Object.values(bestPer).filter(sc => sessionMetric(sc.tMin, sc.tKm) >= topMetric * 0.88);
+          return cands[randInt(0, cands.length - 1)];
+        }
         const nearTop = pool.filter(s => sessionMetric(s.tMin, s.tKm) >= topMetric * 0.97);
         return nearTop[randInt(0, nearTop.length - 1)];
       }
@@ -5550,16 +5558,16 @@
 
         const best = pickBestOption(options, opt => {
           const workKm = opt.reps * opt.dist;
-          const workMin = paceToMin(workKm, PM.r800);
+          const workMin = paceToMin(workKm, opt.type === "400" ? PM.r400 : opt.type === "600" ? PM.r600 : PM.r800);
           const recMin = opt.reps * 1.0;
           const tMin = wuCdMinFor(sessWu, sessCd) + workMin + recMin;
           const tKm = sessWu + workKm + sessCd;
           return { tMin, tKm, workKm, workMin, recMin };
-        }) || { opt: { type: "800", reps: 6, dist: 0.8, name: "6 × 800m Repeats" }, workKm: 4.8, workMin: paceToMin(4.8, PM.r800), recMin: 6, tMin: 0, tKm: 0 };
+        }, o => o.type) || { opt: { type: "800", reps: 6, dist: 0.8, name: "6 × 800m Repeats" }, workKm: 4.8, workMin: paceToMin(4.8, PM.r800), recMin: 6, tMin: 0, tKm: 0 };
 
         const chosen = best.opt;
         let workKm = Number((chosen.reps * chosen.dist).toFixed(1));
-        let workMin = paceToMin(workKm, PM.r800);
+        let workMin = paceToMin(workKm, chosen.type === "400" ? PM.r400 : chosen.type === "600" ? PM.r600 : PM.r800);
         let recMin = chosen.reps * 1.0;
         totalMin = Math.round(wuCdMinFor(sessWu, sessCd) + workMin + recMin);
         totalKm = Number((sessWu + workKm + sessCd).toFixed(1));
@@ -8060,7 +8068,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.2";
+    const APP_VERSION = "3.3";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
