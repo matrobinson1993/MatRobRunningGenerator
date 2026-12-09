@@ -1,7 +1,7 @@
 /* MatRob Run — service worker
  * Keep CACHE_VERSION in sync with APP_VERSION in index.html when you ship a new build.
  */
-const CACHE_VERSION = "3.4";
+const CACHE_VERSION = "3.5";
 const CACHE = "matrob-run-v" + CACHE_VERSION;
 
 const PRECACHE = [

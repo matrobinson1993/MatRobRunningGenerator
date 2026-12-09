@@ -7664,24 +7664,24 @@
     const volOf = rec => (rec && rec.sets ? rec.sets : []).reduce((a, s) => a + ((s.w > 0 && s.r > 0) ? s.w * s.r : 0), 0);
     const repsOf = rec => (rec && rec.sets ? rec.sets : []).reduce((a, s) => a + (s.r > 0 ? s.r : 0), 0);
     const deltaTxt = (now, prev) => prev > 0 ? ` (${now >= prev ? "+" : ""}${Math.round((now - prev) / prev * 100)}%)` : "";
-    // Total volume for one training week (timed exercises are excluded; they have no weight x reps)
+    // Total volume for one training week. Loaded timed work (suitcase / farmer carries, weighted holds) counts as weight x seconds.
     function weekVolume(log, w) {
       let t = 0;
-      Object.keys(log).forEach(k => { if (parseInt(k.split("|")[0], 10) === w && log[k].u !== "sec") t += volOf(log[k]); });
+      Object.keys(log).forEach(k => { if (parseInt(k.split("|")[0], 10) === w) t += volOf(log[k]); });
       return t;
     }
     // One exercise: this week's total vs the last time it was logged
     function evolHtml(log, key, x, w, unit, u) {
-      if (unit === "sec") return "";
+      const sec = unit === "sec", vu = sec ? u + "·sec" : u;
       const rec = log[key], vol = volOf(rec), last = lastRecord(log, x, w);
       if (vol > 0) {
         const pv = last ? volOf(last.rec) : 0;
-        return `Volume: <strong>${fmtN(vol)} ${u}</strong>${pv > 0 ? ` · week ${last.w}: ${fmtN(pv)} ${u}${deltaTxt(vol, pv)}` : ""}`;
+        return `Volume: <strong>${fmtN(vol)} ${vu}</strong>${pv > 0 ? ` · week ${last.w}: ${fmtN(pv)} ${vu}${deltaTxt(vol, pv)}` : ""}`;
       }
       const reps = repsOf(rec);
       if (reps > 0) {
         const pr = last ? repsOf(last.rec) : 0;
-        return `Total reps: <strong>${reps}</strong>${pr > 0 ? ` · week ${last.w}: ${pr}${deltaTxt(reps, pr)}` : ""} · add a weight to see volume`;
+        return `${sec ? "Total time" : "Total reps"}: <strong>${reps}${sec ? " sec" : ""}</strong>${pr > 0 ? ` · week ${last.w}: ${pr}${deltaTxt(reps, pr)}` : ""}${sec ? "" : " · add a weight to see volume"}`;
       }
       return "";
     }
@@ -7695,7 +7695,7 @@
       return `<div class="font-bold mb-1">Total volume</div>
         <div class="text-sm">Week ${week}: <strong class="tabular-nums">${fmtN(cur)} ${u}</strong>${prevW ? ` <span class="text-gray-600 dark:text-gray-300">· week ${prevW}: ${fmtN(vols[prevW - 1])} ${u}${deltaTxt(cur, vols[prevW - 1])}</span>` : ""}</div>
         <div class="flex gap-1 mt-3">${bars}</div>
-        <p class="text-xs text-gray-500 mt-2">Weight × reps, added up over every weighted set. Timed holds and bodyweight-only sets are not included. Deload weeks dip on purpose.</p>`;
+        <p class="text-xs text-gray-500 mt-2">Weight × reps, added up over every weighted set. Loaded carries count as weight × seconds. Bodyweight-only sets and unweighted holds are not included. Deload weeks dip on purpose.</p>`;
     }
 
     function suggest(p, w, e, role, log) {
@@ -7882,8 +7882,8 @@
             h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-0.5">${esc(suggest(p, W.w, e, role, log))}</div>`;
             if (e.cls !== "power") {
               const rec = log[key] || { sets: [] };
-              const showVol = unit !== "sec";
-              h += `<div class="grid ${showVol ? "grid-cols-[auto_1fr_1fr_1fr]" : "grid-cols-[auto_1fr_1fr]"} gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>${showVol ? `<span class="text-xs text-gray-500">Volume (${p.unit})</span>` : ""}`;
+              const showVol = true;
+              h += `<div class="grid ${showVol ? "grid-cols-[auto_1fr_1fr_1fr]" : "grid-cols-[auto_1fr_1fr]"} gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>${showVol ? `<span class="text-xs text-gray-500">Volume (${p.unit}${unit === "sec" ? "·sec" : ""})</span>` : ""}`;
               for (let i = 0; i < sets; i++) {
                 const sv = rec.sets[i] || {};
                 h += `<span class="text-xs text-gray-500">Set ${i + 1}</span>
@@ -8120,7 +8120,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.4";
+    const APP_VERSION = "3.5";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
