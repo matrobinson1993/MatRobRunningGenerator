@@ -7841,6 +7841,43 @@
 
     // One renderer for both views. ctx = { p, built, week, short, log, trk }
     // trk=false: overview only (no inputs). trk=true: My Plans view with weight/rep logging.
+    // Sets per muscle: planned bars, plus (in tracking) a solid bar of sets actually logged this week
+    function loggedSetsByMuscle(W, log) {
+      const t = {}; MUSCLES.forEach(m => t[m] = 0); let total = 0;
+      W.sessions.forEach(s => s.exs.forEach((e, ei) => {
+        const rec = log[W.w + "|" + s.si + "|" + ei];
+        const n = rec && rec.sets ? rec.sets.filter(x => x && x.r > 0).length : 0;
+        if (!n) return;
+        total += n;
+        if (e.m[0]) t[e.m[0]] += n;
+        if (e.m[1]) t[e.m[1]] += n * 0.5;
+      }));
+      return { t, total };
+    }
+    function setsRowsHtml(p, W, short, log, trk, role) {
+      const ws = weekSets(W.sessions, short, p.goal, W.w), deload = role === "deload";
+      const lg = trk ? loggedSetsByMuscle(W, log) : null;
+      let h = "";
+      if (trk) {
+        let planned = 0;
+        W.sessions.forEach(s => s.exs.forEach(e => { planned += short[W.w + "|" + s.si] ? shortSets(e, p.goal) : e.sets; }));
+        h += `<div class="sm:col-span-2 text-sm mb-1">Sets logged this week: <strong class="tabular-nums">${lg.total}</strong> of ${planned} planned${planned > 0 ? ` (${Math.round(lg.total / planned * 100)}%)` : ""}</div>`;
+      }
+      MUSCLES.forEach(m => {
+        const bd = bandFor(p, m), strengthGoal = p.goal === "strength";
+        const v = Math.round(ws.t[m] * 10) / 10, pct = Math.min(100, v / Math.max(25, bd[1]) * 100);
+        const low = !deload && !strengthGoal && v < bd[0], high = !deload && !strengthGoal && v > bd[1];
+        const col = deload ? "bg-gray-400" : low ? "bg-amber-500" : high ? "bg-red-500" : "bg-green-600";
+        if (trk) {
+          const d = Math.round(lg.t[m] * 10) / 10, dpct = Math.min(100, d / Math.max(25, bd[1]) * 100), done = v > 0 && d >= v;
+          h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${d} / ${v} sets${done ? " · done" : ""}</span></div><div class="relative h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="absolute inset-y-0 left-0 ${col} opacity-30" style="width:${pct}%"></div><div class="absolute inset-y-0 left-0 ${done ? "bg-green-600" : "bg-brand-700"}" style="width:${dpct}%"></div></div></div>`;
+        } else {
+          h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${v} sets${low ? " · low" : high ? " · high" : ""}${!deload && ws.freq[m] === 1 && v > 0 ? " · only 1 session" : ""}</span></div><div class="h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-2 ${col}" style="width:${pct}%"></div></div></div>`;
+        }
+      });
+      return h;
+    }
+
     function planBody(ctx) {
       const { p, built, week, short, log, trk } = ctx;
       const pre = trk ? "t-" : "";
@@ -7851,15 +7888,9 @@
       }).join("")}</div>`;
       h += `<section class="${card}"><div class="font-bold">${esc(info[0])} <span class="text-sm font-normal text-gray-500">(week ${W.w} of 12)</span></div><p class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(info[1])}</p></section>`;
       if (trk) h += `<section class="${card}" id="gymVolCard">${volCardHtml(log, W.w, p.unit)}</section>`;
-      const ws = weekSets(W.sessions, short, p.goal, W.w), deload = role === "deload";
-      h += `<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div><p class="text-xs text-gray-500 mb-3">${p.goal === "strength" ? "Strength blocks need less volume per muscle than muscle-size blocks, so there is no set target here. Counts include half credit for helper muscles." : "Target at your level: about " + BANDS[p.exp][0] + "–" + BANDS[p.exp][1] + " hard sets per muscle each week" + (p.runner && p.runner.on ? " (3 fewer for legs because you also run)" : "") + (deload ? ". This week is lower on purpose" : "") + ". Counts include half credit for helper muscles."}</p><div class="grid sm:grid-cols-2 gap-x-6 gap-y-2">`;
-      MUSCLES.forEach(m => {
-        const bd = bandFor(p, m), strengthGoal = p.goal === "strength";
-        const v = Math.round(ws.t[m] * 10) / 10, pct = Math.min(100, v / Math.max(25, bd[1]) * 100);
-        const low = !deload && !strengthGoal && v < bd[0], high = !deload && !strengthGoal && v > bd[1];
-        const col = deload ? "bg-gray-400" : low ? "bg-amber-500" : high ? "bg-red-500" : "bg-green-600";
-        h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${v} sets${low ? " · low" : high ? " · high" : ""}${!deload && ws.freq[m] === 1 && v > 0 ? " · only 1 session" : ""}</span></div><div class="h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-2 ${col}" style="width:${pct}%"></div></div></div>`;
-      });
+      const deload = role === "deload";
+      h += `<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div><p class="text-xs text-gray-500 mb-3">${p.goal === "strength" ? "Strength blocks need less volume per muscle than muscle-size blocks, so there is no set target here. Counts include half credit for helper muscles." : "Target at your level: about " + BANDS[p.exp][0] + "–" + BANDS[p.exp][1] + " hard sets per muscle each week" + (p.runner && p.runner.on ? " (3 fewer for legs because you also run)" : "") + (deload ? ". This week is lower on purpose" : "") + ". Counts include half credit for helper muscles."}</p>${trk ? `<p class="text-xs text-gray-500 mb-3">Solid bar = sets you have logged this week (a set counts once it has reps). Light bar = planned. It fills as you type.</p>` : ""}<div ${trk ? 'id="gymSetsGrid" ' : ""}class="grid sm:grid-cols-2 gap-x-6 gap-y-2">`;
+      h += setsRowsHtml(p, W, short, log, trk, role);
       const has = ss => W.sessions.some(s => s.exs.some(e => (e.slots || [e.slot]).some(x => ss.includes(x))));
       const cov = [["Squat", has(["squat"])], ["Hinge", has(["hinge", "glute", "ham"])], ["Single-leg", has(["lunge"])], ["Push", has(["hpush", "vpush"])], ["Pull", has(["hpull", "vpull"])], ["Core / carry", has(["core"])], ["Power", has(["power"])]];
       h += `</div><div class="flex flex-wrap gap-1.5 mt-3">${cov.map(c => `<span class="text-xs px-2 py-1 rounded-full ${c[1] ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}">${c[1] ? "✓" : "–"} ${c[0]}</span>`).join("")}</div></section>`;
@@ -8102,6 +8133,8 @@
       if (bub) bub.textContent = sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–";
       const evEl = document.querySelector('[data-evol="' + key + '"]');
       if (evEl) evEl.innerHTML = evolHtml(log, key, evEl.getAttribute("data-x"), wk, rec.u === "sec" ? "sec" : "reps", u);
+      const sg = document.getElementById("gymSetsGrid");
+      if (sg) sg.innerHTML = setsRowsHtml(track.sp.params, track.built[track.week - 1], track.short, log, true, track.built[track.week - 1].role);
       const vc = document.getElementById("gymVolCard");
       if (vc) vc.innerHTML = volCardHtml(log, track.week, u);
     }
@@ -8120,7 +8153,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.5";
+    const APP_VERSION = "3.6";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
