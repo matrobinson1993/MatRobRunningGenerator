@@ -7817,8 +7817,8 @@
         newblock: ["Week 7: new variations", "Same weekly structure, with small changes to each exercise. Start about 10% lighter while you find the groove."] })[role];
     }
     const wLabel = (p, e) => (e.kind === "bw" || e.unit !== "reps") ? "Extra weight (optional)" : "Weight";
-    const STORE_WARN = `<div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-3 text-sm leading-relaxed text-amber-900 dark:text-amber-100">
-      <strong>Keep your weights safe.</strong> Your log is saved in this browser on this device. Do not clear your browser’s cookies and site data, or your weights will be wiped. Private windows don’t save it, and Safari can clear a website’s saved data if you don’t visit for a while (adding the app to your Home Screen helps). Save a PDF of your block now and then as a backup.</div>`;
+    const STORE_WARN = `<details class="mt-4 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-3 text-sm leading-relaxed text-amber-900 dark:text-amber-100">
+      <summary class="cursor-pointer font-semibold">Keep your weights safe: back up your log</summary><div class="mt-2">Your log is saved in this browser on this device. Do not clear your browser’s cookies and site data, or your weights will be wiped. Private windows don’t save it, and Safari can clear a website’s saved data if you don’t visit for a while (adding the app to your Home Screen helps). Save a PDF of your block now and then as a backup.</div></details>`;
     const HOWTO = `<details class="${card}"><summary class="font-semibold cursor-pointer">How this plan works</summary><div class="text-sm text-gray-700 dark:text-gray-300 space-y-2 mt-3 leading-relaxed">
         <p><strong>Consistency first.</strong> The best plan is the one you keep doing. Missed a session? Carry on with the next one.</p>
         <p><strong>Progressive overload.</strong> Each week asks for a little more: about 3–5% more weight, or an extra rep. If you can’t hit every rep, repeat the weight.</p>
@@ -7885,7 +7885,7 @@
       const isAll = sel === "all", name = isAll ? "Total" : MLABEL[sel];
       const vals = isAll ? built.map(W => weekVolume(log, W.w)) : mv[sel], max = Math.max.apply(null, vals);
       const chips = ["all"].concat(MUSCLES).map(m => `<button type="button" data-g="t-mvol" data-v="${m}" aria-pressed="${m === sel}" class="shrink-0 px-2.5 py-1 rounded-full border text-xs ${m === sel ? chipOn : chipOff}">${m === "all" ? "All muscles" : MLABEL[m]}</button>`).join("");
-      let h = `<div class="font-bold mb-1">Volume</div><div class="flex gap-1.5 overflow-x-auto pb-2 mb-1">${chips}</div>`;
+      let h = `<div class="flex gap-1.5 overflow-x-auto pb-2 mb-1">${chips}</div>`;
       if (!(max > 0)) return h + `<p class="text-xs text-gray-500">No weighted sets logged${isAll ? "" : " for " + MLABEL[sel]} yet. Log weight and reps and your weekly volume (weight × reps) shows here, week by week. A heavier weight or more reps both push it up.</p>`;
       let prev = 0; for (let w = week - 1; w >= 1; w--) if (vals[w - 1] > 0) { prev = w; break; }
       const cur = vals[week - 1], first = vals.findIndex(v => v > 0);
@@ -7894,6 +7894,16 @@
       h += `<div class="flex gap-1 mt-3">${vals.map((v, i) => `<div class="flex-1 min-w-0 flex flex-col items-center gap-1" title="Week ${i + 1}: ${fmtN(v)} ${u}"><div class="w-full h-20 flex items-end"><div class="w-full rounded-t ${i + 1 === week ? "bg-brand-700" : "bg-brand-200 dark:bg-brand-900"}" style="height:${v > 0 ? Math.max(4, v / max * 100) : 0}%"></div></div><div class="text-[10px] ${i + 1 === week ? "font-bold" : "text-gray-500"}">${i + 1}</div></div>`).join("")}</div>
         <p class="text-xs text-gray-500 mt-2">${isAll ? "Weight × reps added up over every weighted set." : "Weight × reps for this muscle. Helper-muscle work counts at half."} Loaded carries count as weight × seconds. Bodyweight-only sets are not included. Deload weeks dip on purpose.</p>`;
       return h;
+    }
+
+    function stripInner(p, built, W, short, log) {
+      const lg = loggedSetsByMuscle(W, log).total;
+      let planned = 0; W.sessions.forEach(s => s.exs.forEach(e => { planned += short[W.w + "|" + s.si] ? shortSets(e, p.goal) : e.sets; }));
+      const vol = weekVolume(log, W.w);
+      let prevW = 0; for (let w = W.w - 1; w >= 1; w--) if (weekVolume(log, w) > 0) { prevW = w; break; }
+      const pv = prevW ? weekVolume(log, prevW) : 0, pct = planned > 0 ? Math.round(lg / planned * 100) : 0;
+      const tile = (label, big, sub) => `<div class="min-w-0"><div class="text-[11px] uppercase tracking-wide text-gray-500">${label}</div><div class="text-xl font-bold tabular-nums leading-tight">${big}</div><div class="text-xs text-gray-500 truncate">${sub}</div></div>`;
+      return `<div class="grid grid-cols-3 gap-3">${tile("Sets", lg + "<span class=\"text-sm font-medium text-gray-500\">/" + planned + "</span>", pct + "% of plan")}${tile("Volume", fmtN(vol) + "<span class=\"text-sm font-medium text-gray-500\"> " + p.unit + "</span>", vol > 0 ? "this week" : "none logged")}${tile("vs last week", pv > 0 && vol > 0 ? (vol >= pv ? "+" : "") + Math.round((vol - pv) / pv * 100) + "%" : "–", prevW ? "week " + prevW + ": " + fmtN(pv) : "no earlier week")}</div><div class="h-1.5 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden mt-3"><div class="h-1.5 bg-brand-700" style="width:${Math.min(100, pct)}%"></div></div>`;
     }
 
     function daySets(s, W, sh, log, p) {
@@ -7932,13 +7942,21 @@
       }).join("")}</div>`;
       h += `<section class="${card}"><div class="font-bold">${esc(info[0])} <span class="text-sm font-normal text-gray-500">(week ${W.w} of 12)</span></div><p class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(info[1])}</p></section>`;
       const deload = role === "deload";
+      if (trk) h += `<section class="${card}" id="gymStrip">${stripInner(p, built, W, short, log)}</section>`;
+      const hHead = h; h = "";
       h += `<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div><p class="text-xs text-gray-500 mb-3">${p.goal === "strength" ? "Strength blocks need less volume per muscle than muscle-size blocks, so there is no set target here. Counts include half credit for helper muscles." : "Target at your level: about " + BANDS[p.exp][0] + "–" + BANDS[p.exp][1] + " hard sets per muscle each week" + (p.runner && p.runner.on ? " (3 fewer for legs because you also run)" : "") + (deload ? ". This week is lower on purpose" : "") + ". Counts include half credit for helper muscles."}</p>${trk ? `<p class="text-xs text-gray-500 mb-3">Solid bar = sets you have logged this week (a set counts once it has reps). Light bar = planned. It fills as you type.${p.goal === "strength" || role === "deload" ? "" : " The two dark ticks mark your target range."}</p>` : ""}<div ${trk ? 'id="gymSetsGrid" ' : ""}class="grid sm:grid-cols-2 gap-x-6 gap-y-2">`;
       h += setsRowsHtml(p, W, short, log, trk, role);
       const has = ss => W.sessions.some(s => s.exs.some(e => (e.slots || [e.slot]).some(x => ss.includes(x))));
       const cov = [["Squat", has(["squat"])], ["Hinge", has(["hinge", "glute", "ham"])], ["Single-leg", has(["lunge"])], ["Push", has(["hpush", "vpush"])], ["Pull", has(["hpull", "vpull"])], ["Core / carry", has(["core"])], ["Power", has(["power"])]];
       h += `</div><div class="flex flex-wrap gap-1.5 mt-3">${cov.map(c => `<span class="text-xs px-2 py-1 rounded-full ${c[1] ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}">${c[1] ? "✓" : "–"} ${c[0]}</span>`).join("")}</div></section>`;
 
-      if (trk) h += `<section class="${card}" id="gymMvolCard">${mvolCardInner(p, built, log, W.w, track.mvol)}</section>`;
+      let setsBlock = h; h = hHead;
+      let mvolBlock = "";
+      if (trk) {
+        setsBlock = setsBlock.replace(`<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div>`, `<details class="${card}"><summary class="font-bold cursor-pointer">Weekly sets per muscle</summary><div class="mt-2">`);
+        setsBlock = setsBlock.replace(/<\/section>$/, "</div></details>");
+        mvolBlock = `<details class="${card}"><summary class="font-bold cursor-pointer">Volume</summary><div id="gymMvolCard" class="mt-2">${mvolCardInner(p, built, log, W.w, track.mvol)}</div></details>`;
+      } else h += setsBlock;
       // default: open the first day that still has sets to log (preview: the first day)
       let defSi = null;
       for (const s of W.sessions) { if (!trk) { defSi = s.si; break; } const d = daySets(s, W, !!short[W.w + "|" + s.si], log, p); if (d.done < d.planned) { defSi = s.si; break; } }
@@ -7949,9 +7967,9 @@
         const mins = sessionMinutes(s.exs, sh, p.goal);
         const flag = p.runner && p.runner.on && (["lower", "legs", "full", "gluteA", "gluteB"].includes(s.kind) || s.legs) && ((s.day + 1) % 7 === p.runner.longRunDay);
         h += `<section class="${card}" data-daycard="${pre}${sk}"><div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-          <button type="button" data-g="${pre}dcard" data-v="${sk}" aria-expanded="${open}" class="flex-1 min-w-0 text-left flex items-start gap-2"><span data-chev class="mt-1.5 text-xs text-gray-500 inline-block transition-transform ${open ? "rotate-90" : ""}">▶</span><span class="min-w-0"><span class="block font-bold text-lg">${DAYF[s.day]} · ${esc(s.title)}</span><span class="block text-xs text-gray-500">About ${mins} min including a warm-up${trk ? ` · <span data-dayprog="${sk}" class="font-medium">${dayProgHtml(s, W, sh, log, p)}</span>` : ""}</span></span></button>
-          <button type="button" data-g="${pre}short" data-v="${sk}" aria-pressed="${sh}" class="no-print px-3 py-1.5 rounded-xl border text-sm ${sh ? chipOn : chipOff}">Short on time</button></div>
-          <div data-daybody class="${open ? "" : "hidden"}">`;
+          <button type="button" data-g="${pre}dcard" data-v="${sk}" aria-expanded="${open}" class="flex-1 min-w-0 text-left flex items-start gap-2"><span data-chev class="mt-1.5 text-xs text-gray-500 inline-block transition-transform ${open ? "rotate-90" : ""}">▶</span><span class="min-w-0"><span class="block font-bold text-base leading-snug">${DAYF[s.day]} · ${esc(s.title)}</span><span class="block text-xs text-gray-500">About ${mins} min including a warm-up${trk ? ` · <span data-dayprog="${sk}" class="font-medium">${dayProgHtml(s, W, sh, log, p)}</span>` : ""}</span></span></button>
+          </div>
+          <div data-daybody class="${open ? "" : "hidden"}"><div class="flex justify-end mb-2 no-print"><button type="button" data-g="${pre}short" data-v="${sk}" aria-pressed="${sh}" class="px-3 py-1 rounded-lg border text-xs ${sh ? chipOn : chipOff}">${sh ? "✓ " : ""}Short on time</button></div>`;
         if (flag) h += `<p class="text-xs rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-100 p-2 mb-2">This is a heavy leg session the day before your long run. Consider moving it or keeping it lighter.</p>`;
         if (sh) h += `<p class="text-xs rounded-lg bg-brand-50 dark:bg-gray-800 p-2 mb-2">${p.goal === "muscle" ? "Short version: keep the sets, shorten the rests to about 45–60 sec and use about 10–15% less weight." : "Short version: half the sets, same heavy weights. Fewer, better sets beat rushed ones."}</p>`;
         s.exs.forEach((e, ei) => {
@@ -7964,13 +7982,13 @@
             if (e.cls !== "power") {
               const rec = log[key] || { sets: [] };
               const showVol = true;
-              h += `<div class="grid ${showVol ? "grid-cols-[auto_1fr_1fr_1fr]" : "grid-cols-[auto_1fr_1fr]"} gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>${showVol ? `<span class="text-xs text-gray-500">Volume (${p.unit}${unit === "sec" ? "·sec" : ""})</span>` : ""}`;
+              h += `<div class="grid ${showVol ? "grid-cols-[auto_1fr_1fr_1fr]" : "grid-cols-[auto_1fr_1fr]"} gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>${showVol ? `<span class="text-xs text-gray-500 text-right">Volume (${p.unit}${unit === "sec" ? "·sec" : ""})</span>` : ""}`;
               for (let i = 0; i < sets; i++) {
                 const sv = rec.sets[i] || {};
                 h += `<span class="text-xs text-gray-500">Set ${i + 1}</span>
                 <input type="number" inputmode="decimal" step="0.5" min="0" data-log="${key}" data-set="${i}" data-f="w" data-x="${e.x}" data-u="${unit}" value="${sv.w > 0 ? sv.w : ""}" aria-label="Set ${i + 1} weight" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">
                 <input type="number" inputmode="numeric" step="1" min="0" data-log="${key}" data-set="${i}" data-f="r" data-x="${e.x}" data-u="${unit}" value="${sv.r > 0 ? sv.r : ""}" aria-label="Set ${i + 1} ${unit}" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">`;
-                if (showVol) h += `<output data-vol="${key}|${i}" aria-label="Set ${i + 1} volume" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-brand-200 dark:border-brand-800 bg-brand-50 dark:bg-gray-800 text-center tabular-nums">${sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–"}</output>`;
+                if (showVol) h += `<output data-vol="${key}|${i}" aria-label="Set ${i + 1} volume" class="w-full min-w-0 px-1 text-right text-sm font-semibold tabular-nums text-brand-700 dark:text-brand-200">${sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–"}</output>`;
               }
               h += `</div>`;
               if (showVol) h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-1.5 min-h-[1rem]" data-evol="${key}" data-x="${e.x}">${evolHtml(log, key, e.x, W.w, unit, p.unit)}</div>`;
@@ -7980,6 +7998,7 @@
         });
         h += `</div></section>`;
       });
+      if (trk) h += `<div class="text-sm font-semibold mt-5 mb-2">Progress this week</div>` + setsBlock + mvolBlock;
       return h + HOWTO;
     }
 
@@ -8188,6 +8207,8 @@
       if (evEl) evEl.innerHTML = evolHtml(log, key, evEl.getAttribute("data-x"), wk, rec.u === "sec" ? "sec" : "reps", u);
       const dp = document.querySelector('[data-dayprog="' + wk + '|' + key.split("|")[1] + '"]');
       if (dp) { const Wb = track.built[wk - 1], ss = Wb.sessions.find(x => String(x.si) === key.split("|")[1]); if (ss) dp.textContent = dayProgHtml(ss, Wb, !!track.short[wk + "|" + ss.si], log, track.sp.params); }
+      const stripEl = document.getElementById("gymStrip");
+      if (stripEl) stripEl.innerHTML = stripInner(track.sp.params, track.built, track.built[track.week - 1], track.short, log);
       const mvc = document.getElementById("gymMvolCard");
       if (mvc) mvc.innerHTML = mvolCardInner(track.sp.params, track.built, log, track.week, track.mvol);
       const sg = document.getElementById("gymSetsGrid");
@@ -8209,7 +8230,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.9";
+    const APP_VERSION = "4.0";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
