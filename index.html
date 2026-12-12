@@ -7639,7 +7639,7 @@
     const loadSaved = () => { const a = rd(K_SAVED); return Array.isArray(a) ? a : []; };
     const persistSaved = a => wr(K_SAVED, a);
     const state = { plan: rd(K_PLAN), week: 1, built: null, short: {}, mode: "builder", savedId: null };
-    const track = { sp: null, built: null, week: 1, short: {}, mvol: null };
+    const track = { sp: null, built: null, week: 1, short: {}, mvol: "all" };
     const dayOpen = {};   // collapsed/expanded state of each day card, key = mode + week|session
     const gb = { goal: "muscle", exp: "intermediate", eq: ["B", "D", "K", "M", "S", "R", "N", "P"], days: [0, 2, 4], fav: [], favOpen: false, mode: "auto", style: "mixed", cType: "all", cust: {}, cOpen: -1, split: "full", runner: false, longDay: 6, unit: "kg" };
     if (state.plan) { state.mode = "plan"; state.built = buildPlan(state.plan); }
@@ -7686,19 +7686,6 @@
       }
       return "";
     }
-    function volCardHtml(log, week, u) {
-      const vols = []; for (let w = 1; w <= 12; w++) vols.push(weekVolume(log, w));
-      const max = Math.max.apply(null, vols);
-      if (!(max > 0)) return `<div class="font-bold mb-1">Total volume</div><p class="text-xs text-gray-500">Log weight and reps and your total volume (weight × reps) shows here, week by week. It counts every weighted set, so a heavier weight or more reps both push it up.</p>`;
-      const cur = vols[week - 1];
-      let prevW = 0; for (let w = week - 1; w >= 1; w--) if (vols[w - 1] > 0) { prevW = w; break; }
-      const bars = vols.map((v, i) => `<div class="flex-1 min-w-0 flex flex-col items-center gap-1" title="Week ${i + 1}: ${fmtN(v)} ${u}"><div class="w-full h-20 flex items-end"><div class="w-full rounded-t ${i + 1 === week ? "bg-brand-700" : "bg-brand-200 dark:bg-brand-900"}" style="height:${v > 0 ? Math.max(4, v / max * 100) : 0}%"></div></div><div class="text-[10px] ${i + 1 === week ? "font-bold" : "text-gray-500"}">${i + 1}</div></div>`).join("");
-      return `<div class="font-bold mb-1">Total volume</div>
-        <div class="text-sm">Week ${week}: <strong class="tabular-nums">${fmtN(cur)} ${u}</strong>${prevW ? ` <span class="text-gray-600 dark:text-gray-300">· week ${prevW}: ${fmtN(vols[prevW - 1])} ${u}${deltaTxt(cur, vols[prevW - 1])}</span>` : ""}</div>
-        <div class="flex gap-1 mt-3">${bars}</div>
-        <p class="text-xs text-gray-500 mt-2">Weight × reps, added up over every weighted set. Loaded carries count as weight × seconds. Bodyweight-only sets and unweighted holds are not included. Deload weeks dip on purpose.</p>`;
-    }
-
     function suggest(p, w, e, role, log) {
       const bw = e.kind === "bw" || e.unit !== "reps";
       const last = lastRecord(log, e.x, w);
@@ -7894,17 +7881,18 @@
     }
     function mvolCardInner(p, built, log, week, sel) {
       const mv = muscleVolByWeek(built, log), u = p.unit;
-      if (!sel || !mv[sel]) { let best = "quads", bt = -1; MUSCLES.forEach(m => { const t = mv[m].reduce((a, b) => a + b, 0); if (t > bt) { bt = t; best = m; } }); sel = best; }
-      const vals = mv[sel], max = Math.max.apply(null, vals);
-      const chips = MUSCLES.map(m => `<button type="button" data-g="t-mvol" data-v="${m}" aria-pressed="${m === sel}" class="shrink-0 px-2.5 py-1 rounded-full border text-xs ${m === sel ? chipOn : chipOff}">${MLABEL[m]}</button>`).join("");
-      let h = `<div class="font-bold mb-1">Volume by muscle</div><div class="flex gap-1.5 overflow-x-auto pb-2 mb-1">${chips}</div>`;
-      if (!(max > 0)) return h + `<p class="text-xs text-gray-500">No weighted sets logged for ${MLABEL[sel]} yet. Log weight and reps and its weekly volume (weight × reps) shows here.</p>`;
+      if (sel !== "all" && !mv[sel]) sel = "all";
+      const isAll = sel === "all", name = isAll ? "Total" : MLABEL[sel];
+      const vals = isAll ? built.map(W => weekVolume(log, W.w)) : mv[sel], max = Math.max.apply(null, vals);
+      const chips = ["all"].concat(MUSCLES).map(m => `<button type="button" data-g="t-mvol" data-v="${m}" aria-pressed="${m === sel}" class="shrink-0 px-2.5 py-1 rounded-full border text-xs ${m === sel ? chipOn : chipOff}">${m === "all" ? "All muscles" : MLABEL[m]}</button>`).join("");
+      let h = `<div class="font-bold mb-1">Volume</div><div class="flex gap-1.5 overflow-x-auto pb-2 mb-1">${chips}</div>`;
+      if (!(max > 0)) return h + `<p class="text-xs text-gray-500">No weighted sets logged${isAll ? "" : " for " + MLABEL[sel]} yet. Log weight and reps and your weekly volume (weight × reps) shows here, week by week. A heavier weight or more reps both push it up.</p>`;
       let prev = 0; for (let w = week - 1; w >= 1; w--) if (vals[w - 1] > 0) { prev = w; break; }
       const cur = vals[week - 1], first = vals.findIndex(v => v > 0);
-      h += `<div class="text-sm">${MLABEL[sel]}, week ${week}: <strong class="tabular-nums">${fmtN(cur)} ${u}</strong>${prev ? ` <span class="text-gray-600 dark:text-gray-300">· week ${prev}: ${fmtN(vals[prev - 1])} ${u}${deltaTxt(cur, vals[prev - 1])}</span>` : ""}</div>`;
+      h += `<div class="text-sm">${name}, week ${week}: <strong class="tabular-nums">${fmtN(cur)} ${u}</strong>${prev ? ` <span class="text-gray-600 dark:text-gray-300">· week ${prev}: ${fmtN(vals[prev - 1])} ${u}${deltaTxt(cur, vals[prev - 1])}</span>` : ""}</div>`;
       if (first >= 0 && first + 1 !== week && cur > 0) h += `<div class="text-xs text-gray-500 mt-0.5">Since week ${first + 1}: ${fmtN(cur)} vs ${fmtN(vals[first])} ${u}${deltaTxt(cur, vals[first])}</div>`;
       h += `<div class="flex gap-1 mt-3">${vals.map((v, i) => `<div class="flex-1 min-w-0 flex flex-col items-center gap-1" title="Week ${i + 1}: ${fmtN(v)} ${u}"><div class="w-full h-20 flex items-end"><div class="w-full rounded-t ${i + 1 === week ? "bg-brand-700" : "bg-brand-200 dark:bg-brand-900"}" style="height:${v > 0 ? Math.max(4, v / max * 100) : 0}%"></div></div><div class="text-[10px] ${i + 1 === week ? "font-bold" : "text-gray-500"}">${i + 1}</div></div>`).join("")}</div>
-        <p class="text-xs text-gray-500 mt-2">Weight × reps, added up for this muscle each week. Helper-muscle work counts at half. Loaded carries count as weight × seconds. Bodyweight-only sets are not included.</p>`;
+        <p class="text-xs text-gray-500 mt-2">${isAll ? "Weight × reps added up over every weighted set." : "Weight × reps for this muscle. Helper-muscle work counts at half."} Loaded carries count as weight × seconds. Bodyweight-only sets are not included. Deload weeks dip on purpose.</p>`;
       return h;
     }
 
@@ -7921,26 +7909,6 @@
       const d = daySets(s, W, sh, log, p);
       return `${d.done}/${d.planned} sets${d.planned > 0 && d.done >= d.planned ? " ✓" : ""}`;
     }
-    // Muscles x weeks: how much of each week's planned sets per muscle you actually logged
-    function gridCardInner(p, built, short, log, week) {
-      let h = `<div class="font-bold mb-1">Muscles by week</div><p class="text-xs text-gray-500 mb-2">Share of each week's planned sets you have logged. Darker green = closer to the plan. Grey = nothing logged yet. Scroll sideways to see all 12 weeks.</p><div class="overflow-x-auto"><table class="text-[11px] tabular-nums border-separate" style="border-spacing:2px"><thead><tr><th></th>`;
-      built.forEach(W => { h += `<th class="font-medium ${W.w === week ? "text-brand-700 dark:text-brand-200 font-bold" : "text-gray-500"}">${W.w}</th>`; });
-      h += `</tr></thead><tbody>`;
-      const per = built.map(W => ({ pl: weekSets(W.sessions, short, p.goal, W.w).t, lg: loggedSetsByMuscle(W, log).t }));
-      MUSCLES.forEach(m => {
-        h += `<tr><td class="pr-2 text-left whitespace-nowrap text-xs">${MLABEL[m]}</td>`;
-        per.forEach((x, i) => {
-          const pl = x.pl[m], lg = x.lg[m];
-          if (!(pl > 0)) { h += `<td class="text-center text-gray-400">–</td>`; return; }
-          const pct = lg / pl;
-          const bg = lg > 0 ? `background:rgba(22,163,74,${(0.18 + 0.82 * Math.min(1, pct)).toFixed(2)});color:${pct >= 0.5 ? "#fff" : "inherit"}` : "";
-          h += `<td class="text-center rounded px-1 py-0.5 ${lg > 0 ? "" : "bg-gray-100 dark:bg-gray-800 text-gray-400"} ${i + 1 === week ? "outline outline-1 outline-brand-700" : ""}" style="min-width:2rem;${bg}" title="Week ${i + 1} ${MLABEL[m]}: ${Math.round(lg * 10) / 10} of ${Math.round(pl * 10) / 10} sets">${lg > 0 ? Math.round(pct * 100) : ""}</td>`;
-        });
-        h += `</tr>`;
-      });
-      return h + `</tbody></table></div>`;
-    }
-
     function handleDayToggle(g, v, t) {
       const pre2 = g.charAt(0) === "t" ? "t-" : "";
       const setOpen = (card, on) => {
@@ -7963,7 +7931,6 @@
         return `<button type="button" data-g="${pre}week" data-v="${x.w}" role="tab" aria-selected="${on}" class="shrink-0 px-3 py-2 rounded-xl border text-sm font-semibold ${on ? chipOn : chipOff}">${x.w}${x.role === "deload" ? '<span class="block text-[10px] font-normal opacity-80">deload</span>' : ""}</button>`;
       }).join("")}</div>`;
       h += `<section class="${card}"><div class="font-bold">${esc(info[0])} <span class="text-sm font-normal text-gray-500">(week ${W.w} of 12)</span></div><p class="text-sm text-gray-600 dark:text-gray-300 mt-1">${esc(info[1])}</p></section>`;
-      if (trk) h += `<section class="${card}" id="gymVolCard">${volCardHtml(log, W.w, p.unit)}</section>`;
       const deload = role === "deload";
       h += `<section class="${card}"><div class="font-bold mb-1">Weekly sets per muscle</div><p class="text-xs text-gray-500 mb-3">${p.goal === "strength" ? "Strength blocks need less volume per muscle than muscle-size blocks, so there is no set target here. Counts include half credit for helper muscles." : "Target at your level: about " + BANDS[p.exp][0] + "–" + BANDS[p.exp][1] + " hard sets per muscle each week" + (p.runner && p.runner.on ? " (3 fewer for legs because you also run)" : "") + (deload ? ". This week is lower on purpose" : "") + ". Counts include half credit for helper muscles."}</p>${trk ? `<p class="text-xs text-gray-500 mb-3">Solid bar = sets you have logged this week (a set counts once it has reps). Light bar = planned. It fills as you type.${p.goal === "strength" || role === "deload" ? "" : " The two dark ticks mark your target range."}</p>` : ""}<div ${trk ? 'id="gymSetsGrid" ' : ""}class="grid sm:grid-cols-2 gap-x-6 gap-y-2">`;
       h += setsRowsHtml(p, W, short, log, trk, role);
@@ -7971,7 +7938,7 @@
       const cov = [["Squat", has(["squat"])], ["Hinge", has(["hinge", "glute", "ham"])], ["Single-leg", has(["lunge"])], ["Push", has(["hpush", "vpush"])], ["Pull", has(["hpull", "vpull"])], ["Core / carry", has(["core"])], ["Power", has(["power"])]];
       h += `</div><div class="flex flex-wrap gap-1.5 mt-3">${cov.map(c => `<span class="text-xs px-2 py-1 rounded-full ${c[1] ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}">${c[1] ? "✓" : "–"} ${c[0]}</span>`).join("")}</div></section>`;
 
-      if (trk) h += `<section class="${card}" id="gymGridCard">${gridCardInner(p, built, short, log, W.w)}</section><section class="${card}" id="gymMvolCard">${mvolCardInner(p, built, log, W.w, track.mvol)}</section>`;
+      if (trk) h += `<section class="${card}" id="gymMvolCard">${mvolCardInner(p, built, log, W.w, track.mvol)}</section>`;
       // default: open the first day that still has sets to log (preview: the first day)
       let defSi = null;
       for (const s of W.sessions) { if (!trk) { defSi = s.si; break; } const d = daySets(s, W, !!short[W.w + "|" + s.si], log, p); if (d.done < d.planned) { defSi = s.si; break; } }
@@ -8221,14 +8188,11 @@
       if (evEl) evEl.innerHTML = evolHtml(log, key, evEl.getAttribute("data-x"), wk, rec.u === "sec" ? "sec" : "reps", u);
       const dp = document.querySelector('[data-dayprog="' + wk + '|' + key.split("|")[1] + '"]');
       if (dp) { const Wb = track.built[wk - 1], ss = Wb.sessions.find(x => String(x.si) === key.split("|")[1]); if (ss) dp.textContent = dayProgHtml(ss, Wb, !!track.short[wk + "|" + ss.si], log, track.sp.params); }
-      const gc = document.getElementById("gymGridCard");
-      if (gc) gc.innerHTML = gridCardInner(track.sp.params, track.built, track.short, log, track.week);
       const mvc = document.getElementById("gymMvolCard");
       if (mvc) mvc.innerHTML = mvolCardInner(track.sp.params, track.built, log, track.week, track.mvol);
       const sg = document.getElementById("gymSetsGrid");
       if (sg) sg.innerHTML = setsRowsHtml(track.sp.params, track.built[track.week - 1], track.short, log, true, track.built[track.week - 1].role);
-      const vc = document.getElementById("gymVolCard");
-      if (vc) vc.innerHTML = volCardHtml(log, track.week, u);
+
     }
     function init() {
       const r = root(); if (!r || r.__gymBound) return; r.__gymBound = true;
@@ -8245,7 +8209,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "3.8";
+    const APP_VERSION = "3.9";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
