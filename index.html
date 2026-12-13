@@ -109,6 +109,36 @@
     .wiz-nav button { min-height: 46px; }
     .wiz-nav [data-wiz="next"] { margin-left: auto; }
     @media (min-width: 640px) { .wiz-nav { margin-left: 0; margin-right: 0; padding: .75rem; border: 1px solid rgba(148,163,184,.28); border-radius: 1rem; } }
+
+    /* ===== Phone navigation: bottom tab bar (replaces the top button grid below 1024px) ===== */
+    @media (max-width: 1023px) {
+      #mainNav { display: none !important; }
+      .header-bar > div { padding-top: .6rem; padding-bottom: .6rem; }
+      body { padding-bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
+    }
+    #bottomNav { display: none; }
+    @media (max-width: 1023px) {
+      #bottomNav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(255,255,255,.96); backdrop-filter: blur(10px); border-top: 1px solid #e2e8f0; padding-bottom: env(safe-area-inset-bottom); }
+      .dark #bottomNav { background: rgba(15,23,42,.96); border-top-color: #1e293b; }
+    }
+    #bottomNav button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .5rem .25rem .45rem; font-size: 11px; font-weight: 600; color: #64748b; position: relative; transition: color .15s ease; }
+    .dark #bottomNav button { color: #94a3b8; }
+    #bottomNav button svg { width: 1.45rem; height: 1.45rem; }
+    #bottomNav button[aria-current="page"] { color: #1d4ed8; }
+    .dark #bottomNav button[aria-current="page"] { color: #93c5fd; }
+    #bottomNav button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: currentColor; }
+    #moreSheetWrap { position: fixed; inset: 0; z-index: 60; display: none; }
+    #moreSheetWrap.open { display: block; }
+    #moreBackdrop { position: absolute; inset: 0; background: rgba(2,6,23,.5); }
+    #moreSheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 1.25rem 1.25rem 0 0; padding: .6rem 1rem calc(1rem + env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(2,6,23,.25); animation: sheetUp .22s ease; }
+    .dark #moreSheet { background: #0f172a; }
+    @keyframes sheetUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+    #moreSheet .more-item { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: .85rem .5rem; border-top: 1px solid #e2e8f0; font-weight: 600; font-size: .95rem; }
+    .dark #moreSheet .more-item { border-top-color: #1e293b; }
+    #moreSheet .more-item small { display: block; font-weight: 400; color: #64748b; font-size: .78rem; margin-top: 1px; }
+    @media (prefers-reduced-motion: reduce) { #moreSheet { animation: none; } }
+    @media print { #bottomNav, #moreSheetWrap { display: none !important; } body { padding-bottom: 0 !important; } }
+
     /* compact on phones */
     @media (max-width: 639px) {
       main[id^="view"] { padding-top: 1rem; padding-bottom: 1.5rem; }
@@ -180,7 +210,7 @@
         <div class="space-y-3 text-sm sm:text-[15px] text-white/85 leading-relaxed">
           <p>I originally put this app together to create, save and store my own training plans. I recently had the idea of sharing what I’ve created with fellow runners.</p>
           <p>I’ve tried to cater for every runner at any level. Whether you’re a complete beginner who has never run before, an experienced runner clocking over 100 kilometres a week, or anywhere in between, there should be something for you. You’ll find single randomised workouts to sprinkle through your current training, right through to full race-specific plans.</p>
-          <p>If there’s something you like, or something you don’t, I’d love to hear from you. I want to keep improving this app with helpful, up-to-date information to keep people running longer and further. Send me any feedback at <a href="mailto:matrobinson15@gmail.com" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">matrobinson15@gmail.com</a>, or message me on <a href="https://strava.app.link/vxMrC7TEU7b" target="_blank" rel="noopener noreferrer" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">Strava</a>.</p>
+          <details><summary class="cursor-pointer font-semibold text-white">Feedback and contact</summary><p class="mt-2">If there’s something you like, or something you don’t, I’d love to hear from you. I want to keep improving this app with helpful, up-to-date information to keep people running longer and further. Send me any feedback at <a href="mailto:matrobinson15@gmail.com" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">matrobinson15@gmail.com</a>, or message me on <a href="https://strava.app.link/vxMrC7TEU7b" target="_blank" rel="noopener noreferrer" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">Strava</a>.</p></details>
           <p>Scroll down and pick your starting point.</p>
         </div>
       </div>
@@ -6706,7 +6736,13 @@
         const weekStart = formatDateShort(new Date(wk.weekStart));
         const weekEnd = formatDateShort(new Date(wk.weekEnd));
         let badge = wk.isRaceWeek ? "Race Week" : wk.isTaper ? "Taper" : wk.isRecovery ? "Recovery" : "Build";
+        const _t0 = new Date(); _t0.setHours(0,0,0,0);
+        const _ws = new Date(wk.weekStart); _ws.setHours(0,0,0,0);
+        const _we = new Date(wk.weekEnd); _we.setHours(0,0,0,0);
+        const isThisWeek = _t0 >= _ws && _t0 <= _we;
         const dayCards = wk.days.map((d, di) => {
+          const _dd = d.date ? new Date(d.date) : null; if (_dd) _dd.setHours(0,0,0,0);
+          const isToday = !!(_dd && _dd.getTime() === _t0.getTime());
           const dateStr = d.date ? formatDate(new Date(d.date)) : DAY_SHORT[d.day];
           const stars = [1,2,3,4,5].map(n =>
             `<button type="button" class="rate-btn text-lg leading-none ${d.rating >= n ? "text-amber-400" : "text-gray-300 dark:text-gray-600"}" data-w="${wi}" data-d="${di}" data-r="${n}">★</button>`
@@ -6714,11 +6750,11 @@
           const steps = formatWorkoutStepsHtml(d.steps);
           const why = d.why || whyForDay(d.type, d.title);
           return `
-            <div class="rounded-xl border ${d.done ? "border-brand-400 bg-brand-50/50 dark:bg-brand-900/20" : "border-gray-200 dark:border-gray-700"} p-3">
+            <div ${isToday ? 'id="todayCard"' : ""} class="rounded-xl border ${d.done ? "border-brand-400 bg-brand-50/50 dark:bg-brand-900/20" : "border-gray-200 dark:border-gray-700"} ${isToday ? "ring-2 ring-brand-500" : ""} p-3">
               <div class="flex items-start gap-3">
                 <input type="checkbox" class="done-check mt-1 w-5 h-5 rounded text-brand-600 focus:ring-brand-500" data-w="${wi}" data-d="${di}" ${d.done ? "checked" : ""} />
                 <div class="flex-1 min-w-0">
-                  <div class="text-xs text-gray-500">${dateStr}</div>
+                  <div class="text-xs text-gray-500">${dateStr}${isToday ? ' <span class="ml-1 px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-semibold">Today</span>' : ""}</div>
                   <div class="font-semibold text-sm ${d.done ? "line-through opacity-70" : ""}">${d.title}</div>
                   <div class="text-[11px] text-brand-700 dark:text-brand-300 italic">Why: ${why}</div>
                   <div class="mt-1 space-y-0.5">${steps}</div>
@@ -6731,14 +6767,20 @@
             </div>`;
         }).join("");
         return `
-          <div class="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+          <div ${isThisWeek ? 'id="thisWeekCard"' : ""} class="rounded-xl border ${isThisWeek ? "border-brand-500" : "border-gray-200 dark:border-gray-700"} overflow-hidden">
             <div class="bg-gray-50 dark:bg-gray-800/60 px-4 py-2 flex justify-between text-sm">
-              <span class="font-bold">Week ${wk.week} · ${badge}</span>
+              <span class="font-bold">Week ${wk.week} · ${badge}${isThisWeek ? ' <span class="ml-1 px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-semibold align-middle">This week</span>' : ""}</span>
               <span class="text-gray-500">${weekStart} – ${weekEnd} · ~${wk.volume} km</span>
             </div>
             <div class="p-3 grid sm:grid-cols-1 lg:grid-cols-2 gap-3">${dayCards}</div>
           </div>`;
       }).join("");
+
+      // Jump straight to today / this week
+      setTimeout(() => {
+        const el = document.getElementById("todayCard") || document.getElementById("thisWeekCard");
+        if (el) el.scrollIntoView({ block: "center" });
+      }, 50);
 
       const saveProgress = () => {
         const all = loadSavedPlans();
@@ -8232,7 +8274,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.1";
+    const APP_VERSION = "4.2";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -8939,6 +8981,55 @@
     $("gsClose").onclick = close;
     $("gsModal").addEventListener("click", e => { if (e.target.id === "gsModal") close(); });
   })();
+
+    // ---------- Bottom navigation (phones/tablets): drives the same tabs as the top nav ----------
+    document.addEventListener("DOMContentLoaded", function () {
+      const nav = document.getElementById("bottomNav"), wrap = document.getElementById("moreSheetWrap");
+      if (!nav || !wrap || typeof switchTab !== "function") return;
+      const mainTabs = ["builder", "gym", "myplans", "single"];
+      function sync(tab) {
+        nav.querySelectorAll("[data-bn]").forEach(b => {
+          const k = b.getAttribute("data-bn");
+          const on = k === "more" ? mainTabs.indexOf(tab) < 0 : k === tab;
+          if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+        });
+      }
+      const orig = switchTab;
+      switchTab = function (tab) { orig(tab); sync(tab); window.scrollTo({ top: 0 }); };
+      const closeMore = () => wrap.classList.remove("open");
+      nav.addEventListener("click", e => {
+        const b = e.target.closest("[data-bn]"); if (!b) return;
+        const k = b.getAttribute("data-bn");
+        if (k === "more") wrap.classList.add("open"); else switchTab(k);
+      });
+      wrap.addEventListener("click", e => {
+        if (e.target.id === "moreBackdrop") return closeMore();
+        const b = e.target.closest("[data-more]"); if (!b) return;
+        closeMore(); switchTab(b.getAttribute("data-more"));
+      });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
+      sync("builder");
+    });
   </script>
+
+  <!-- Bottom navigation (phones/tablets) -->
+  <nav id="bottomNav" class="no-print" aria-label="Main">
+    <button type="button" data-bn="builder"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg><span>Race plan</span></button>
+    <button type="button" data-bn="gym"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9v6m3-8v10m12-10v10m3-8v6M6 12h12"/></svg><span>Gym</span></button>
+    <button type="button" data-bn="myplans"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V4m8 3V4M4 9h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zm4 9l2 2 4-4"/></svg><span>My plans</span></button>
+    <button type="button" data-bn="single"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v5l3 2M9 2h6M12 5a8 8 0 100 16 8 8 0 000-16z"/></svg><span>Workout</span></button>
+    <button type="button" data-bn="more" aria-haspopup="dialog"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span></button>
+  </nav>
+  <div id="moreSheetWrap" class="no-print" role="dialog" aria-modal="true" aria-label="More">
+    <div id="moreBackdrop"></div>
+    <div id="moreSheet">
+      <div class="mx-auto w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mb-2"></div>
+      <button type="button" class="more-item" data-more="easy"><span>Easy pace<small>Find your easy and long-run pace</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="more-item" data-more="zones"><span>Training zones<small>Your pace and heart-rate zones</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="more-item" data-more="warmup"><span>Warm-up &amp; cool-down<small>Routines before and after runs</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="more-item" data-more="devices"><span>Watch setup<small>Send workouts to your watch</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="more-item" data-more="human"><span>The human body and running<small>How training changes the body</small></span><span aria-hidden="true">›</span></button>
+    </div>
+  </div>
 </body>
 </html>
