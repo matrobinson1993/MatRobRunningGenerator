@@ -1409,14 +1409,55 @@
     <!-- Garmin -->
     <div id="deviceGarmin" class="space-y-4">
       <section id="fitHelp" class="bg-white dark:bg-gray-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5">
-        <h3 class="font-bold text-lg mb-2">Send MatRob workouts to your Garmin</h3>
+        <h3 class="font-bold text-lg mb-1">Send MatRob workouts to your Garmin</h3>
+        <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">Your workouts appear in Garmin Connect on their dates and sync to your watch as structured workouts with pace targets. Setup takes about 5 minutes and you only do it once.</p>
+
+        <h4 class="font-semibold text-sm mt-4 mb-1">What you need</h4>
+        <ul class="list-disc list-inside space-y-1 text-sm text-gray-700 dark:text-gray-300">
+          <li>A Garmin watch that supports workouts, paired with the <strong>Garmin Connect</strong> app.</li>
+          <li>Your <strong>Garmin Connect</strong> email and password.</li>
+          <li>A free <a class="text-brand-600 underline" href="https://github.com/signup" target="_blank" rel="noopener">GitHub account</a>. GitHub is the free service that does the sending for you. You don't need to know how to code.</li>
+        </ul>
+
+        <h4 class="font-semibold text-sm mt-4 mb-1">One-time setup</h4>
         <ol class="list-decimal list-inside space-y-2 text-sm text-gray-700 dark:text-gray-300">
           <li>Make or open a plan (or a single workout) and tap <strong>Send to Garmin</strong>.</li>
-          <li><strong>First time only:</strong> tap <strong>Create a GitHub key</strong> (a free <a class="text-brand-600 underline" href="https://github.com/signup" target="_blank" rel="noopener">GitHub account</a> is needed), set Expiration to <strong>No expiration</strong>, generate it and paste it in. Then enter your Garmin Connect email and password, plus the code if Garmin sends one. This creates a private helper in your own GitHub account that does the sending.</li>
-          <li>Tap <strong>Send</strong>. Each workout is added to Garmin Connect and scheduled on its date. Tick <strong>Replace upcoming workouts I sent before</strong> when you change your plan, so you don't get duplicates.</li>
-          <li>Choose what to <strong>put on your watch now</strong> (next 7 days, next 2 weeks or the whole plan). Those go straight to your watch, and each morning the next ones are sent automatically, so there's no need to tap Send to Device. Let your watch sync with the <strong>Garmin Connect</strong> app as usual. The full plan is in your Garmin calendar.</li>
+          <li><strong>Create a GitHub key.</strong> Tap <strong>Create a GitHub key</strong>. GitHub opens a page with the right permissions (<em>repo</em> and <em>workflow</em>) already ticked. Sign in if asked, set <strong>Expiration</strong> to <strong>No expiration</strong>, scroll to the bottom and tap <strong>Generate token</strong>. Copy the key that starts with <code>ghp_</code>. GitHub only shows it once, so copy it before leaving the page.</li>
+          <li><strong>Paste it into the app,</strong> then enter your Garmin Connect email and password and tap <strong>Connect Garmin</strong>.</li>
+          <li><strong>Garmin verification code.</strong> If you use two-step verification, Garmin emails or texts you a code. Enter it in the app within a few minutes.</li>
+          <li>Wait for the green <strong>Connected</strong> message. It can take a minute or two while GitHub starts up.</li>
         </ol>
-        <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">Workouts are named in plan order, e.g. <em>W01-1 Tue Easy Run</em>. To delete many at once (Garmin Connect can't), open Send to Garmin and tap <strong>Clean up Garmin workouts</strong>. Your Garmin login is stored only in your own private GitHub repository. This uses Garmin's unofficial access and isn't endorsed by Garmin.</p>
+
+        <h4 class="font-semibold text-sm mt-4 mb-1">Every time after that</h4>
+        <ol class="list-decimal list-inside space-y-2 text-sm text-gray-700 dark:text-gray-300">
+          <li>Open a plan or workout and tap <strong>Send to Garmin</strong>, then <strong>Send</strong>. Each workout is added to Garmin Connect and scheduled on its date.</li>
+          <li>If you changed your plan, tick <strong>Replace upcoming workouts I sent before</strong> so you don't get duplicates. Workouts you made yourself in Garmin are left alone.</li>
+          <li>Choose what to <strong>put on your watch now</strong> (next 7 days, next 2 weeks or the whole plan). Each morning the next ones are sent automatically.</li>
+          <li>Open the <strong>Garmin Connect</strong> app so your watch syncs. The workouts then appear in your watch's workouts list. The full plan is in your Garmin Connect calendar.</li>
+        </ol>
+
+        <h4 class="font-semibold text-sm mt-4 mb-1">What this sets up</h4>
+        <p class="text-sm text-gray-700 dark:text-gray-300">The app creates a <strong>private</strong> repository called <code>my-garmin-sender</code> in your GitHub account. When you tap Send, your workouts are saved there and GitHub runs a small program that logs in to Garmin Connect and adds them. Your Garmin login is stored as an encrypted secret in that private repository, and your GitHub key stays on your phone. Nobody else can see either.</p>
+
+        <details class="mt-4 text-sm text-gray-700 dark:text-gray-300 rounded-xl border border-gray-200 dark:border-gray-700 p-3">
+          <summary class="cursor-pointer font-semibold">Something not working?</summary>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li><strong>"Bad credentials" or the connection fails:</strong> the key was copied incompletely or the permissions were changed. Create a new key and make sure <em>repo</em> and <em>workflow</em> are ticked.</li>
+            <li><strong>Garmin login fails:</strong> check you can sign in at connect.garmin.com with the same email and password. Garmin sometimes asks for a code, so try again and enter it when asked.</li>
+            <li><strong>Garmin says too many attempts:</strong> wait a while before trying again, and avoid repeated retries.</li>
+            <li><strong>Workouts are in Garmin Connect but not on the watch:</strong> open the Garmin Connect app and sync. Only workouts inside the "put on your watch now" window are pushed to the watch.</li>
+            <li><strong>Duplicates:</strong> tick <em>Replace upcoming workouts I sent before</em>, or use <strong>Clean up Garmin workouts</strong> in the Send to Garmin window.</li>
+            <li><strong>You changed your Garmin password:</strong> in Send to Garmin, disconnect this phone and connect again with the new password.</li>
+            <li><strong>New phone or browser:</strong> connect again with a new GitHub key. Your private repository is reused.</li>
+          </ul>
+        </details>
+
+        <details class="mt-3 text-sm text-gray-700 dark:text-gray-300 rounded-xl border border-gray-200 dark:border-gray-700 p-3">
+          <summary class="cursor-pointer font-semibold">Stopping or removing it</summary>
+          <p class="mt-2">To stop it working, delete the GitHub key at <a class="text-brand-600 underline" href="https://github.com/settings/tokens" target="_blank" rel="noopener">github.com/settings/tokens</a>. To remove everything, also delete the <code>my-garmin-sender</code> repository in your GitHub settings, which removes your stored Garmin login. Workouts already in Garmin Connect stay until you remove them (use <strong>Clean up Garmin workouts</strong> first if you want them gone).</p>
+        </details>
+
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">Workouts are named in plan order, e.g. <em>W01-1 Tue Easy Run</em>. This uses Garmin's unofficial access and isn't endorsed by Garmin, so it could stop working if Garmin changes things.</p>
       </section>
       <section class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5">
         <h3 class="font-bold text-lg mb-3">Create a custom run workout (Garmin Connect app)</h3>
@@ -8311,7 +8352,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.5";
+    const APP_VERSION = "4.6";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -8826,11 +8867,11 @@
     // ----- first-time setup -----
     function renderSetup(errHtml) {
       body((MIGRATE ? box(WARN, "<b>One-time update:</b> Garmin sending is moving to your own <b>private</b> GitHub repository. Please connect once more by re-entering your Garmin email and password. Your GitHub key is already filled in.") : "") + `
-        <p class="text-sm text-slate-600 dark:text-slate-300">Connect once and your workouts go straight to your Garmin calendar from now on. Your Garmin login is stored privately in <b>your own</b> free GitHub account, which does the sending for you. Nobody else sees it.</p>
+        <p class="text-sm text-slate-600 dark:text-slate-300">Takes about 5 minutes, once. Connect and your workouts go straight to your Garmin calendar from now on. Need help? See <b>More → Watch setup → Garmin</b>. Your Garmin login is stored privately in <b>your own</b> free GitHub account, which does the sending for you. Nobody else sees it.</p>
         <h3 class="font-semibold mt-4">1 · GitHub</h3>
-        <p class="${HINT}">No account? <a class="text-brand-600 underline" href="https://github.com/signup" target="_blank" rel="noopener">Create a free one</a>, then come back.</p>
+        <p class="${HINT}">GitHub is the free service that does the sending for you. No account? <a class="text-brand-600 underline" href="https://github.com/signup" target="_blank" rel="noopener">Create a free one</a>, then come back.</p>
         <a class="${BTN2} block text-center" target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=MatRob%20Garmin%20Sender">Create a GitHub key ↗</a>
-        <p class="${HINT}">On that page set <b>Expiration</b> to <b>No expiration</b> (or 1 year), scroll down, tap <b>Generate token</b>, and copy the key starting with <code>ghp_</code>.</p>
+        <p class="${HINT}">On that page set <b>Expiration</b> to <b>No expiration</b> (or 1 year), scroll down, tap <b>Generate token</b>, and copy the key starting with <code>ghp_</code> before leaving the page, because GitHub only shows it once. The permissions <i>repo</i> and <i>workflow</i> are already ticked for you.</p>
         <label class="${LABEL}" for="gsToken">Paste your GitHub key</label>
         <input id="gsToken" type="password" class="${INPUT}" placeholder="ghp_…" autocomplete="off" spellcheck="false">
         <h3 class="font-semibold mt-4">2 · Garmin Connect login</h3>
@@ -8838,7 +8879,7 @@
         <input id="gsEmail" type="email" class="${INPUT}" autocomplete="off" autocapitalize="off" spellcheck="false">
         <label class="${LABEL}" for="gsPass">Password</label>
         <input id="gsPass" type="password" class="${INPUT}" autocomplete="off">
-        <p class="${HINT}">Encrypted on this phone before it's sent, and stored as a secret in your private GitHub repository.</p>
+        <p class="${HINT}">Encrypted on this phone before it's sent, and stored as a secret in your private GitHub repository. If Garmin sends you a verification code, you'll be asked for it next. Connecting can take a minute or two.</p>
         ${errHtml || ""}
         <button type="button" id="gsConnect" class="${BTN}">Connect Garmin</button>
         <details class="mt-4 text-xs text-slate-500 dark:text-slate-400"><summary class="cursor-pointer font-semibold">How does this work?</summary>
