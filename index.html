@@ -8311,7 +8311,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.4";
+    const APP_VERSION = "4.5";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -8324,7 +8324,7 @@
       const banner = document.getElementById("updateBanner");
       if (!banner || !banner.classList.contains("hidden")) return;
       const text = document.getElementById("updateBannerText");
-      const generic = "A newer version is available. Swipe down until the version at the bottom of the page is newer than your previous version.";
+      const generic = "A newer version is ready. Tap Reload to update.";
       if (text) text.textContent = generic;
       banner.classList.remove("hidden");
       // Read the new version number straight from the updated sw.js (its CACHE_VERSION) and show it
@@ -8333,7 +8333,7 @@
         .then((src) => {
           const m = src.match(/CACHE_VERSION\s*=\s*["'`]([^"'`]+)["'`]/);
           const n = m && m[1].match(/\d+(?:\.\d+)+/);
-          if (n && text) text.textContent = "Version v" + n[0] + " is available. Swipe down until the version at the bottom of the page shows v" + n[0] + ".";
+          if (n && text) text.textContent = "Version v" + n[0] + " is ready. Tap Reload to update.";
         })
         .catch(() => {});
     }
@@ -8343,6 +8343,21 @@
     }
 
     document.getElementById("updateDismiss")?.addEventListener("click", hideUpdateBanner);
+    document.getElementById("updateReload")?.addEventListener("click", () => location.reload());
+
+    // If this page is older than the deployed build (e.g. served from a stale HTTP cache), say so.
+    // Only show when the deployed version is strictly newer, so it can never loop.
+    function _vNum(v) { return String(v).split(".").map(Number); }
+    function _vNewer(a, b) { const x = _vNum(a), y = _vNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; }
+    window.addEventListener("load", () => {
+      fetch("./sw.js?v=" + Date.now(), { cache: "no-store" })
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((src) => {
+          const m = src.match(/CACHE_VERSION\s*=\s*["'`]([^"'`]+)["'`]/);
+          if (m && _vNewer(m[1], APP_VERSION)) showUpdateBanner();
+        })
+        .catch(() => {});
+    });
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -8632,13 +8647,14 @@
   </div>
 
   <!-- App update notice (service worker found a newer version) -->
-  <div id="updateBanner" class="hidden fixed bottom-4 left-4 right-4 z-[70] max-w-lg mx-auto no-print">
+  <div id="updateBanner" class="hidden fixed bottom-24 lg:bottom-4 left-4 right-4 z-[70] max-w-lg mx-auto no-print">
     <div class="rounded-2xl shadow-lg border border-brand-300 dark:border-brand-600 bg-white dark:bg-gray-900 p-4 flex items-start gap-3">
       <div class="flex-1 min-w-0">
         <div class="font-bold text-sm text-gray-900 dark:text-gray-100">New version available</div>
         <p id="updateBannerText" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
-          A newer version is available. Swipe down until the version at the bottom of the page is newer than your previous version.
+          A newer version is ready. Tap Reload to update.
         </p>
+        <button type="button" id="updateReload" class="mt-2 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">Reload</button>
       </div>
       <button type="button" id="updateDismiss" class="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 text-lg leading-none" aria-label="Close">&times;</button>
     </div>
