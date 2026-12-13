@@ -207,23 +207,31 @@
   <main id="viewBuilder" class="max-w-6xl mx-auto px-4 py-8 space-y-10">
 
     <!-- Welcome intro -->
-    <section id="welcomeSection" class="hero rounded-2xl text-white px-5 py-7 sm:px-8 sm:py-9">
-      <div class="max-w-3xl">
-        <div class="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70 mb-2">MatRob’s Program Generator</div>
-        <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight mb-4">Welcome</h2>
+    <section id="welcomeSection" class="hero rounded-2xl text-white px-5 py-4 sm:px-8 sm:py-5">
+      <details class="group/w max-w-3xl">
+        <summary class="list-none cursor-pointer select-none flex items-center justify-between gap-3">
+          <span><span class="block text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70 mb-1">MatRob’s Program Generator</span><span class="block text-2xl font-extrabold tracking-tight leading-tight">Welcome</span></span>
+          <svg class="w-5 h-5 shrink-0 transition-transform group-open/w:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </summary>
+        <div class="mt-4">
         <div class="space-y-3 text-sm sm:text-[15px] text-white/85 leading-relaxed">
           <p>I originally put this app together to create, save and store my own training plans. I recently had the idea of sharing what I’ve created with fellow runners.</p>
           <p>I’ve tried to cater for every runner at any level. Whether you’re a complete beginner who has never run before, an experienced runner clocking over 100 kilometres a week, or anywhere in between, there should be something for you. You’ll find single randomised workouts to sprinkle through your current training, right through to full race-specific plans.</p>
           <details><summary class="cursor-pointer font-semibold text-white">Feedback and contact</summary><p class="mt-2">If there’s something you like, or something you don’t, I’d love to hear from you. I want to keep improving this app with helpful, up-to-date information to keep people running longer and further. Send me any feedback at <a href="mailto:matrobinson15@gmail.com" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">matrobinson15@gmail.com</a>, or message me on <a href="https://strava.app.link/vxMrC7TEU7b" target="_blank" rel="noopener noreferrer" class="font-semibold text-white underline underline-offset-2 hover:text-white/80">Strava</a>.</p></details>
           <p>Scroll down and pick your starting point.</p>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- Program type selector (3 options cleanly separated) -->
-    <section id="progTypeSection" class="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-      <h2 class="text-xl font-bold mb-1">Where are you starting from?</h2>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-5">Tap the option that sounds most like you to begin — you can switch anytime.</p>
+    <section id="progTypeSection" class="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-5 sm:p-6">
+     <details id="progTypeDetails" class="group/p" open>
+      <summary class="list-none cursor-pointer select-none flex items-center justify-between gap-3">
+        <span><span class="block text-xl font-bold">Where are you starting from?</span><span class="block text-sm text-gray-500 dark:text-gray-400 mt-0.5">Tap the option that sounds most like you to begin. You can switch anytime.</span></span>
+        <svg class="w-5 h-5 shrink-0 transition-transform group-open/p:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </summary>
+      <div class="mt-5">
       <div class="grid sm:grid-cols-2 gap-4">
         <div id="progRace" role="button" tabindex="0" class="prog-type-btn text-left p-4 rounded-2xl border-2 border-gray-200 dark:border-gray-700 hover:border-brand-400 hover:shadow-md transition cursor-pointer">
           <div class="flex items-center gap-3 mb-3"><div class="ptype-icon"><svg class="w-5 h-5"  fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21V4m0 0h14l-2.5 4L17 12H3"/></svg></div><div class="text-[10px] font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-300">Training For A Race</div></div>
@@ -274,6 +282,8 @@
         <div class="ptype-go mt-3 flex items-center gap-1 text-sm font-semibold text-brand-700 dark:text-brand-300">Start <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg></div>
         </div>
       </div>
+      </div>
+     </details>
     </section>
 
     <!-- BEGINNER: Walk/Run program -->
@@ -8352,7 +8362,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.6";
+    const APP_VERSION = "4.7";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
