@@ -7784,10 +7784,11 @@
     // ---------- Suggestions from the log (My Plans only) ----------
     function repLow(reps) { const m = String(reps).match(/\d+/); return m ? parseInt(m[0], 10) : 1; }
     function stepFor(p, e) { const heavy = e.kind === "heavy"; return p.unit === "lb" ? (heavy ? 5 : 2) : (heavy ? 2.5 : 1); }
-    function lastRecord(log, x, w) {
+    function lastRecord(log, x, w, skipDeload) {
       let best = null;
       Object.keys(log).forEach(k => {
         const r = log[k]; const kw = parseInt(k.split("|")[0], 10);
+        if (skipDeload && roleOf(kw) === "deload") return;
         if (r.x === x && kw < w && r.sets.some(s => (s.w > 0) || (s.r > 0))) { if (!best || kw > best.w) best = { w: kw, rec: r }; }
       });
       return best;
@@ -7818,28 +7819,43 @@
       }
       return "";
     }
+    // Overload is set by total volume (weight x reps x sets) for this exact exercise, based on the last time it was logged
+    // (deload weeks are skipped so a light week never lowers the target). The weight/reps shown are one way to reach that volume.
+    function repHi(reps) { const m = String(reps).match(/\d+/g); return m ? parseInt(m[m.length - 1], 10) : 1; }
     function suggest(p, w, e, role, log) {
       const bw = e.kind === "bw" || e.unit !== "reps";
-      const last = lastRecord(log, e.x, w);
+      const sec = e.unit === "sec";
+      const last = lastRecord(log, e.x, w, role !== "deload");
       if (e.cls === "power") return "Jump or move as fast as you can. Stop each set when speed drops.";
       if (!last) return role === "start" || w === 1 ? "Pick a weight that leaves 2–3 reps in reserve. This week sets your starting loads." : "Start with a weight that leaves 2 reps in reserve.";
       const sets = last.rec.sets.filter(s => s.r > 0 || s.w > 0);
-      const lo = repLow(e.reps);
+      const lo = repLow(e.reps), hi = Math.max(lo, repHi(e.reps));
+      const u = p.unit, ru = sec ? " sec" : " reps";
       if (bw && !(sets.some(s => s.w > 0))) {
         const sum = sets.map(s => s.r).join(", ");
-        if (role === "deload") return "Deload: last time " + sum + " reps. Do about half the sets with easy reps.";
-        return "Last time (week " + last.w + "): " + sum + " reps. Aim for 1–2 more reps per set, or slow the lowering to 3 seconds.";
+        const tot = sets.reduce((a, s) => a + (s.r || 0), 0), tgt = Math.ceil(tot * 1.04);
+        if (role === "deload") return "Deload: last time " + sum + ru + ". Do about half the sets with easy " + (sec ? "holds" : "reps") + ".";
+        return "Last time (week " + last.w + "): " + sum + ru + " (" + tot + " total). Target about " + Math.max(tot + 1, tgt) + " total" + (sec ? " seconds" : " reps") + " this week" + (sec ? "." : ", or slow the lowering to 3 seconds.");
       }
       const W = Math.max.apply(null, sets.map(s => s.w || 0));
+      const lastVol = volOf(last.rec), vu = sec ? u + "·sec" : u;
       const hit = sets.every(s => !(s.w > 0) || (s.r || 0) >= lo);
       const step = stepFor(p, e);
       const rnd = x => Math.max(step, Math.round(x / step) * step);
-      const u = p.unit;
       if (role === "deload") return "Deload: use about " + rnd(W * 0.9) + " " + u + " (10% lighter than " + W + " " + u + ").";
       if (e.name !== e.prevName && w >= 7 && last.w <= 6) return "New variation: start about " + rnd(W * 0.9) + " " + u + " (10% lighter than your " + W + " " + u + ").";
-      if (hit) { const up = Math.max(W + step, rnd(W * 1.04)); return "Last time " + W + " " + u + " (week " + last.w + "). Try " + up + " " + u + " (about +4%)."; }
-      return "Last time " + W + " " + u + " (week " + last.w + "), but not every set hit " + lo + " reps. Repeat " + W + " " + u + " and aim for all reps.";
+      const n = Math.max(1, e.sets || sets.length);
+      const head = "Last time (week " + last.w + "): " + fmtN(lastVol) + " " + vu + " total.";
+      if (!hit) {
+        const per = lastVol / n, r = Math.min(hi, Math.max(lo, Math.ceil(per / W)));
+        return head + " Not every set hit " + lo + ruWord(sec) + ". Repeat " + n + " × " + r + " at " + W + " " + u + " (about " + fmtN(n * r * W) + " " + vu + ") and get every set to " + lo + "+ before adding more.";
+      }
+      const T = lastVol * 1.04, per = T / n;
+      let wt = W, r = Math.ceil(per / wt - 1e-9);
+      if (r > hi) { wt = Math.ceil(per / hi / step - 1e-9) * step; if (wt < W) wt = W; r = Math.max(lo, Math.ceil(per / wt - 1e-9)); }
+      return head + " Target about " + fmtN(T) + " " + vu + " (+4%): for example " + n + " × " + r + " at " + fmtN(wt, 1) + " " + u + ". More weight with fewer reps, or the reverse, is fine if the total gets there.";
     }
+    const ruWord = sec => sec ? " sec" : " reps";
 
     // ---------- Rendering ----------
     const chipOn = "bg-brand-700 text-white border-brand-700";
@@ -7941,10 +7957,10 @@
       return h;
     }
 
-    const roleText = (p, role) => (p.split === "custom" && role === "newblock") ? ["Week 7: keep building", "Same exercises as the first six weeks. Keep adding about 3–5% load or an extra rep where you can."] : roleInfo(role);
+    const roleText = (p, role) => (p.split === "custom" && role === "newblock") ? ["Week 7: keep building", "Same exercises as the first six weeks. Keep growing each exercise’s total volume by about 3–5% where you can."] : roleInfo(role);
     function roleInfo(role) {
       return ({ start: ["Week 1: find your groove", "Learn each lift and find your starting weights. Stop every set with 2–3 reps left in reserve."],
-        build: ["Build week", "Add about 3–5% load (or 1–2 reps) on last week. Keep about 2 reps in reserve."],
+        build: ["Build week", "Beat last week’s total volume (weight × reps × sets) for each exercise by about 3–5%. Keep about 2 reps in reserve."],
         deload: ["Deload week", "Half the sets at about 90% of your weights. Recover, then come back stronger."],
         newblock: ["Week 7: new variations", "Same weekly structure, with small changes to each exercise. Start about 10% lighter while you find the groove."] })[role];
     }
@@ -7953,7 +7969,7 @@
       <summary class="cursor-pointer font-semibold">Keep your weights safe: back up your log</summary><div class="mt-2">Your log is saved in this browser on this device. Do not clear your browser’s cookies and site data, or your weights will be wiped. Private windows don’t save it, and Safari can clear a website’s saved data if you don’t visit for a while (adding the app to your Home Screen helps). Save a PDF of your block now and then as a backup.</div></details>`;
     const HOWTO = `<details class="${card}"><summary class="font-semibold cursor-pointer">How this plan works</summary><div class="text-sm text-gray-700 dark:text-gray-300 space-y-2 mt-3 leading-relaxed">
         <p><strong>Consistency first.</strong> The best plan is the one you keep doing. Missed a session? Carry on with the next one.</p>
-        <p><strong>Progressive overload.</strong> Each week asks for a little more: about 3–5% more weight, or an extra rep. If you can’t hit every rep, repeat the weight.</p>
+        <p><strong>Progressive overload.</strong> Each week asks for a little more total volume (weight × reps × sets) on each exercise, about 3–5%. You can get there with more weight, more reps or both. If you can’t hit every rep, hold the volume and try again.</p>
         <p><strong>Same lifts for six weeks.</strong> It takes a few weeks to learn the loads. Weeks 7–12 swap in small variations of the same movements.</p>
         <p><strong>Close to failure, not at it.</strong> Finish most sets with about 2 reps left in reserve. For strength work, move the weight fast and rest 3–4 minutes.</p>
         <p><strong>Deload weeks</strong> (6 and 12) cut the sets in half so you recover and keep progressing.</p>
@@ -8362,7 +8378,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.7";
+    const APP_VERSION = "4.8";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
