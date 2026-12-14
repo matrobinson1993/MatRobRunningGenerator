@@ -7835,7 +7835,7 @@
         const sum = sets.map(s => s.r).join(", ");
         const tot = sets.reduce((a, s) => a + (s.r || 0), 0), tgt = Math.ceil(tot * 1.04);
         if (role === "deload") return "Deload: last time " + sum + ru + ". Do about half the sets with easy " + (sec ? "holds" : "reps") + ".";
-        return "Last time (week " + last.w + "): " + sum + ru + " (" + tot + " total). Target about " + Math.max(tot + 1, tgt) + " total" + (sec ? " seconds" : " reps") + " this week" + (sec ? "." : ", or slow the lowering to 3 seconds.");
+        return (last.w === w - 1 ? "Last week" : "Week " + last.w) + ": " + tot + ru + ". This week: " + Math.max(tot + 1, tgt) + ru + ".";
       }
       const W = Math.max.apply(null, sets.map(s => s.w || 0));
       const lastVol = volOf(last.rec), vu = sec ? u + "·sec" : u;
@@ -7845,15 +7845,16 @@
       if (role === "deload") return "Deload: use about " + rnd(W * 0.9) + " " + u + " (10% lighter than " + W + " " + u + ").";
       if (e.name !== e.prevName && w >= 7 && last.w <= 6) return "New variation: start about " + rnd(W * 0.9) + " " + u + " (10% lighter than your " + W + " " + u + ").";
       const n = Math.max(1, e.sets || sets.length);
-      const head = "Last time (week " + last.w + "): " + fmtN(lastVol) + " " + vu + " total.";
+      const when = last.w === w - 1 ? "Last week" : "Week " + last.w;
+      const head = when + ": " + fmtN(lastVol) + " " + vu + ".";
       if (!hit) {
         const per = lastVol / n, r = Math.min(hi, Math.max(lo, Math.ceil(per / W)));
-        return head + " Not every set hit " + lo + ruWord(sec) + ". Repeat " + n + " × " + r + " at " + W + " " + u + " (about " + fmtN(n * r * W) + " " + vu + ") and get every set to " + lo + "+ before adding more.";
+        return head + " This week: repeat " + n + " × " + r + " at " + W + " " + u + " (every set " + lo + "+).";
       }
       const T = lastVol * 1.04, per = T / n;
       let wt = W, r = Math.ceil(per / wt - 1e-9);
       if (r > hi) { wt = Math.ceil(per / hi / step - 1e-9) * step; if (wt < W) wt = W; r = Math.max(lo, Math.ceil(per / wt - 1e-9)); }
-      return head + " Target about " + fmtN(T) + " " + vu + " (+4%): for example " + n + " × " + r + " at " + fmtN(wt, 1) + " " + u + ". More weight with fewer reps, or the reverse, is fine if the total gets there.";
+      return head + " This week: " + fmtN(T) + " " + vu + " (e.g. " + n + " × " + r + " at " + fmtN(wt, 1) + " " + u + ").";
     }
     const ruWord = sec => sec ? " sec" : " reps";
 
@@ -8126,7 +8127,7 @@
           h += `<div class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3"><div class="flex flex-wrap items-baseline justify-between gap-1"><div class="font-semibold">${ei + 1}. ${e.fav ? '<span class="text-amber-500" title="Your favourite">★</span> ' : ""}${esc(e.name)} <span class="ml-1 whitespace-nowrap">${gearBadges(e.gear)}</span>${typeOf(e.name) !== "compound" ? ` <span class="text-[11px] text-gray-500">${TYPE_LABEL[typeOf(e.name)]}</span>` : ""}</div>
             <div class="text-sm tabular-nums text-gray-600 dark:text-gray-300">${sets} × ${esc(e.reps)} · rest ${sh && p.goal === "muscle" ? "45–60 s" : esc(e.rest)}</div></div>`;
           if (trk) {
-            h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-0.5">${esc(suggest(p, W.w, e, role, log))}</div>`;
+            if (e.cls === "power") h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-0.5">${esc(suggest(p, W.w, e, role, log))}</div>`;
             if (e.cls !== "power") {
               const rec = log[key] || { sets: [] };
               const showVol = true;
@@ -8140,6 +8141,7 @@
               }
               h += `</div>`;
               if (showVol) h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-1.5 min-h-[1rem]" data-evol="${key}" data-x="${e.x}">${evolHtml(log, key, e.x, W.w, unit, p.unit)}</div>`;
+              h += `<div class="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">${esc(suggest(p, W.w, e, role, log))}</div>`;
             }
           }
           h += `</div>`;
@@ -8378,7 +8380,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.8";
+    const APP_VERSION = "4.9";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
