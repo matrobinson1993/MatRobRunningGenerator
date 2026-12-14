@@ -7783,7 +7783,11 @@
 
     // ---------- Suggestions from the log (My Plans only) ----------
     function repLow(reps) { const m = String(reps).match(/\d+/); return m ? parseInt(m[0], 10) : 1; }
-    function stepFor(p, e) { const heavy = e.kind === "heavy"; return p.unit === "lb" ? (heavy ? 5 : 2) : (heavy ? 2.5 : 1); }
+    function stepFor(p, e) {
+      const bar = Array.isArray(e.gear) && e.gear.includes("B");   // barbell lifts jump in plate pairs: 5 kg (10 lb)
+      if (bar) return p.unit === "lb" ? 10 : 5;
+      const heavy = e.kind === "heavy"; return p.unit === "lb" ? (heavy ? 5 : 2) : (heavy ? 2.5 : 1);
+    }
     function lastRecord(log, x, w, skipDeload) {
       let best = null;
       Object.keys(log).forEach(k => {
@@ -7854,9 +7858,36 @@
       const T = lastVol * 1.04, per = T / n;
       let wt = W, r = Math.ceil(per / wt - 1e-9);
       if (r > hi) { wt = Math.ceil(per / hi / step - 1e-9) * step; if (wt < W) wt = W; r = Math.max(lo, Math.ceil(per / wt - 1e-9)); }
-      return head + " This week: " + fmtN(T) + " " + vu + " (e.g. " + n + " × " + r + " at " + fmtN(wt, 1) + " " + u + ").";
+      return head + " This week: " + fmtN(T) + " " + vu + ".";
     }
     const ruWord = sec => sec ? " sec" : " reps";
+    // Light grey per-set targets for the weight / reps boxes. Heavy lifts get 1-2 lighter warm-up sets first; all sets count towards the volume target.
+    function ghostSets(p, w, e, role, log) {
+      if (e.cls === "power") return null;
+      const last = lastRecord(log, e.x, w, role !== "deload"); if (!last) return null;
+      const sets = last.rec.sets.filter(s => s.r > 0 || s.w > 0), n = Math.max(1, e.sets || sets.length);
+      const lo = repLow(e.reps), hi = Math.max(lo, repHi(e.reps)), step = stepFor(p, e);
+      const rnd = x => Math.max(step, Math.round(x / step) * step);
+      const W = Math.max.apply(null, sets.map(s => s.w || 0));
+      if (!(W > 0)) {   // bodyweight / timed: spread the total reps over the sets
+        const tot = sets.reduce((a, s) => a + (s.r || 0), 0), per = Math.ceil(Math.max(tot + 1, tot * 1.04) / n);
+        return role === "deload" ? null : Array.from({ length: n }, () => ({ w: 0, r: per }));
+      }
+      if (role === "deload") return Array.from({ length: n }, () => ({ w: rnd(W * 0.9), r: lo }));
+      if (e.name !== e.prevName && w >= 7 && last.w <= 6) return Array.from({ length: n }, () => ({ w: rnd(W * 0.9), r: lo }));
+      const lastVol = volOf(last.rec), hit = sets.every(s => !(s.w > 0) || (s.r || 0) >= lo);
+      const T = hit ? lastVol * 1.04 : lastVol;
+      const nw = e.kind === "heavy" && e.cls === "main" && e.unit === "reps" ? (n >= 4 ? 2 : n === 3 ? 1 : 0) : 0, work = n - nw;
+      const warm = [];
+      if (nw === 1) warm.push(0.7); else if (nw === 2) warm.push(0.6, 0.8);
+      let r0 = Math.min(hi, Math.max(lo, Math.round((lo + hi) / 2)));
+      const wv = warm.map(f => ({ w: Math.min(W, rnd(W * f)), r: r0 }));
+      const per = Math.max(0, T - wv.reduce((a, x) => a + x.w * x.r, 0)) / work;
+      let wt = W, r = Math.ceil(per / wt - 1e-9);
+      if (hit) { if (r > hi) { wt = Math.ceil(per / hi / step - 1e-9) * step; if (wt < W) wt = W; r = Math.max(lo, Math.ceil(per / wt - 1e-9)); } }
+      else r = Math.min(hi, Math.max(lo, r));
+      return wv.concat(Array.from({ length: work }, () => ({ w: wt, r })));
+    }
 
     // ---------- Rendering ----------
     const chipOn = "bg-brand-700 text-white border-brand-700";
@@ -8132,11 +8163,13 @@
               const rec = log[key] || { sets: [] };
               const showVol = true;
               h += `<div class="grid ${showVol ? "grid-cols-[auto_1fr_1fr_1fr]" : "grid-cols-[auto_1fr_1fr]"} gap-x-2 gap-y-1.5 items-center mt-2 text-sm"><span></span><span class="text-xs text-gray-500">${wLabel(p, e)} (${p.unit})</span><span class="text-xs text-gray-500">${unit === "sec" ? "Seconds" : "Reps"}</span>${showVol ? `<span class="text-xs text-gray-500 text-right">Volume (${p.unit}${unit === "sec" ? "·sec" : ""})</span>` : ""}`;
+              const gh = ghostSets(p, W.w, e, role, log) || [];
               for (let i = 0; i < sets; i++) {
-                const sv = rec.sets[i] || {};
+                const sv = rec.sets[i] || {}, g = gh[i] || {};
+                const gw = g.r > 0 && g.w > 0 ? ` placeholder="${fmtN(g.w, 1)}"` : "", gr = g.r > 0 ? ` placeholder="${g.r}"` : "";
                 h += `<span class="text-xs text-gray-500">Set ${i + 1}</span>
-                <input type="number" inputmode="decimal" step="0.5" min="0" data-log="${key}" data-set="${i}" data-f="w" data-x="${e.x}" data-u="${unit}" value="${sv.w > 0 ? sv.w : ""}" aria-label="Set ${i + 1} weight" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">
-                <input type="number" inputmode="numeric" step="1" min="0" data-log="${key}" data-set="${i}" data-f="r" data-x="${e.x}" data-u="${unit}" value="${sv.r > 0 ? sv.r : ""}" aria-label="Set ${i + 1} ${unit}" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">`;
+                <input type="number" inputmode="decimal" step="0.5" min="0" data-log="${key}" data-set="${i}" data-f="w" data-x="${e.x}" data-u="${unit}" value="${sv.w > 0 ? sv.w : ""}" aria-label="Set ${i + 1} weight"${gw} class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">
+                <input type="number" inputmode="numeric" step="1" min="0" data-log="${key}" data-set="${i}" data-f="r" data-x="${e.x}" data-u="${unit}" value="${sv.r > 0 ? sv.r : ""}" aria-label="Set ${i + 1} ${unit}"${gr} class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center">`;
                 if (showVol) h += `<output data-vol="${key}|${i}" aria-label="Set ${i + 1} volume" class="w-full min-w-0 px-1 text-right text-sm font-semibold tabular-nums text-brand-700 dark:text-brand-200">${sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–"}</output>`;
               }
               h += `</div>`;
@@ -8374,13 +8407,13 @@
     }
     window.renderGym = function () { init(); render(); };
     window.__gymMy = { append: appendMyPlans };
-    window.__gym = { typeOf, buildPlan, LIBX, KINDS, SPLITS, state, track, gb, weekSets, suggest, recommend, render, sessionMinutes, loadSaved, openTrack };
+    window.__gym = { ghostSets, typeOf, buildPlan, LIBX, KINDS, SPLITS, state, track, gb, weekSets, suggest, recommend, render, sessionMinutes, loadSaved, openTrack };
     if (document.readyState !== "loading") init(); else document.addEventListener("DOMContentLoaded", init);
   })();
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.9";
+    const APP_VERSION = "4.10";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
