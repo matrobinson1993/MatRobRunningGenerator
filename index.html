@@ -1026,7 +1026,7 @@
       <div id="outSteps" class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
         <!-- Steps injected here -->
       </div>
-      <div class="flex flex-wrap gap-2"><button type="button" data-send="single" class="no-print px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium inline-flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 9v3l2 1M9 2h6M9 22h6"/></svg>Send to Garmin</button><button type="button" data-rr="single" class="no-print px-4 py-2.5 border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30 rounded-xl font-medium">Analyse your run</button></div>
+      <div class="flex flex-wrap gap-2"><button type="button" data-send="single" class="no-print px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium inline-flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 9v3l2 1M9 2h6M9 22h6"/></svg>Send to Garmin</button><button type="button" data-save-single class="no-print px-4 py-2.5 border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30 rounded-xl font-medium">Save workout</button><button type="button" data-rr="single" class="no-print px-4 py-2.5 border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30 rounded-xl font-medium">Analyse your run</button></div>
     </div>
   </main>
 
@@ -6004,9 +6004,16 @@
     }
 
     document.getElementById("generateSingleBtn")?.addEventListener("click", generateSingleWorkout);
+    document.querySelector("[data-save-single]")?.addEventListener("click", e => {
+      const sw = window.__lastSingle; if (!sw) return;
+      const r = saveSingle(sw), btn = e.currentTarget;
+      btn.textContent = r.already ? "Already saved ✓" : "Saved to My plans ✓";
+      setTimeout(() => { btn.textContent = "Save workout"; }, 2500);
+    });
     document.querySelector('[data-rr="single"]')?.addEventListener("click", () => {
       const sw = window.__lastSingle; if (!sw) return;
-      RunReview.open({ title: sw.title, steps: sw.steps, km: sw.km, type: "single", date: new Date().toISOString() });
+      const { entry } = saveSingle(sw);   // keep the workout so the review has something to refer to
+      RunReview.open({ title: sw.title, steps: sw.steps, km: sw.km, type: "single", date: new Date().toISOString(), onSave: rv => { const all = loadSingles(), x = all.find(y => y.id === entry.id); if (x) { x.review = rv; persistSingles(all); } } });
     });
     document.getElementById("singleWorkoutType")?.addEventListener("change", e => {
       document.getElementById("singleRaceWrap")?.classList.toggle("hidden", e.target.value !== "rehearsal");
@@ -6733,7 +6740,54 @@
       renderRunPlansList();
       if (window.__gymMy) window.__gymMy.append();
     }
+    // ----- Saved single workouts (so a workout can be referenced and analysed later) -----
+    const K_SINGLES = "mrSavedSingles";
+    const loadSingles = () => { try { const a = JSON.parse(localStorage.getItem(K_SINGLES) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const persistSingles = a => { try { localStorage.setItem(K_SINGLES, JSON.stringify(a)); } catch (e) { alert("Couldn't save: your browser storage is full or blocked."); } };
+    function saveSingle(sw) {
+      const all = loadSingles(), key = sw.title + "|" + sw.steps.join("\n");
+      let e = all.find(x => x.title + "|" + x.steps.join("\n") === key);
+      if (e) return { entry: e, already: true };
+      e = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), savedAt: new Date().toISOString(), title: sw.title, steps: sw.steps.slice(), km: sw.km };
+      all.unshift(e); persistSingles(all);
+      return { entry: e, already: false };
+    }
+    function singlesHtml() {
+      const all = loadSingles(); if (!all.length) return "";
+      return `<div class="pt-2"><h3 class="text-lg font-bold">Saved workouts</h3><p class="text-sm text-gray-500 mb-3">Single workouts you saved. Analyse a run against any of them after you've done it.</p><div class="space-y-3">` + all.map(e => {
+        const d = new Date(e.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+        const rv = e.review;
+        return `<div class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
+          <div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="font-bold">${e.title}</div><div class="text-xs text-gray-500 mt-0.5">Saved ${d} · ${e.km} km${rv ? " · run analysed" : ""}</div></div>
+          <button type="button" class="sw-del no-print text-xs text-red-600 hover:underline shrink-0" data-id="${e.id}">Delete</button></div>
+          <details class="mt-2"><summary class="cursor-pointer text-sm font-semibold text-brand-700 dark:text-brand-300">Workout steps</summary><div class="mt-2 space-y-0.5">${formatWorkoutStepsHtml(e.steps)}</div></details>
+          ${rv ? `<details class="mt-2 rounded-lg border border-brand-200 dark:border-brand-800 bg-brand-50/60 dark:bg-brand-900/20 p-2 text-xs"><summary class="cursor-pointer font-semibold">Run review${rv.summary && rv.summary.onTarget ? " · " + (String(rv.summary.onTarget).includes("/") ? rv.summary.onTarget + " reps on target" : rv.summary.onTarget === "on" ? "on target" : rv.summary.onTarget === "fast" ? "ran fast" : "ran slow") : ""}</summary><div class="mt-2">${RunReview.resultHtml({ summary: rv.summary, lines: rv.lines, rows: rv.rows || [] }, rv.file)}</div></details>` : ""}
+          <button type="button" class="sw-rr no-print mt-3 text-xs font-semibold px-2.5 py-1 rounded-lg border border-brand-400 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30" data-id="${e.id}">${rv ? "Replace run" : "Analyse your run"}</button>
+        </div>`;
+      }).join("") + `</div></div>`;
+    }
+    function wireSingles(list) {
+      list.querySelectorAll(".sw-rr").forEach(b => b.addEventListener("click", () => {
+        const all = loadSingles(), e = all.find(x => x.id === b.dataset.id); if (!e) return;
+        RunReview.open({ title: e.title, steps: e.steps, km: e.km, type: "single", date: e.savedAt, onSave: rv => { e.review = rv; persistSingles(all); } });
+        const m = document.getElementById("rrModal"); if (m) new MutationObserver((_, ob) => { if (!document.getElementById("rrModal")) { ob.disconnect(); renderRunPlansList(); } }).observe(document.body, { childList: true });
+      }));
+      list.querySelectorAll(".sw-del").forEach(b => b.addEventListener("click", async () => {
+        if (!(await showConfirm("Delete this saved workout?", "Delete"))) return;
+        persistSingles(loadSingles().filter(x => x.id !== b.dataset.id)); renderRunPlansList();
+      }));
+    }
     function renderRunPlansList() {
+      renderRunPlansCore();
+      const list = document.getElementById("myPlansList");
+      const sh = singlesHtml();
+      if (sh) {
+        // saved workouts replace the "no plans" empty state if there are no plans
+        if (!loadSavedPlans().length) list.innerHTML = "";
+        list.insertAdjacentHTML("beforeend", sh); wireSingles(list);
+      }
+    }
+    function renderRunPlansCore() {
       const list = document.getElementById("myPlansList");
       const active = document.getElementById("activePlanView");
       active.classList.add("hidden");
@@ -7603,9 +7657,22 @@
             }
           }
         }
-        if (wu && wu.m) lines.push(`Warm-up: ${km(wu.m.dist)} at ${fmtP(wu.m.pace)}/km.`);
-        else if (m.steps.some(x => x.s.intensity === 2)) lines.push("No clear warm-up showed in the file.");
-        if (cd && cd.m) lines.push(`Cool-down: ${km(cd.m.dist)} at ${fmtP(cd.m.pace)}/km.`);
+        const segLine = (x, name) => {
+          if (!x) return null;
+          if (!x.m) return `${name}: not found in the file.`;
+          const sp = x.s, m = x.m, bits = [];
+          let planTxt = sp.dur.t === "d" ? km(sp.dur.v) : sp.dur.t === "t" ? fmtT(sp.dur.v) : "open distance";
+          const t = sp.pace ? (sp.pace[0] === sp.pace[1] ? [sp.pace[0] - 10, sp.pace[1] + 10] : sp.pace) : null;
+          if (sp.pace) planTxt += " at " + fmtP(sp.pace[0]) + (sp.pace[0] !== sp.pace[1] ? "–" + fmtP(sp.pace[1]) : "") + "/km";
+          if (sp.dur.t === "d") { const df = m.dist - sp.dur.v; if (Math.abs(df) > Math.max(150, sp.dur.v * 0.1)) bits.push(`${km(Math.abs(df))} ${df > 0 ? "longer" : "shorter"} than planned`); else bits.push("distance as planned"); }
+          else if (sp.dur.t === "t") { const df = m.time - sp.dur.v; if (Math.abs(df) > Math.max(30, sp.dur.v * 0.1)) bits.push(`${fmtT(Math.abs(df))} ${df > 0 ? "longer" : "shorter"} than planned`); else bits.push("time as planned"); }
+          if (t) { const dv = m.pace - (t[0] + t[1]) / 2; if (m.pace >= t[0] - TOL && m.pace <= t[1] + TOL) bits.push("pace on target"); else bits.push(`${Math.abs(Math.round(dv))} s/km ${dv < 0 ? "faster" : "slower"} than planned`); if (dv < -15) bits.push("easier is better here so the hard work still feels fresh"); }
+          return `${name}: ${km(m.dist)} in ${fmtT(m.time)} at ${fmtP(m.pace)}/km${m.hr ? ", " + Math.round(m.hr) + " bpm" : ""} (planned ${planTxt}): ${bits.join(", ")}.`;
+        };
+        const wl = segLine(wu, "Warm-up"), cl = segLine(cd, "Cool-down");
+        if (wl) lines.push(wl); else if (m.steps.some(x => x.s.intensity === 2)) lines.push("No clear warm-up showed in the file.");
+        if (cl) lines.push(cl); else if (m.steps.some(x => x.s.intensity === 3)) lines.push("No clear cool-down showed in the file.");
+        if (wu && cd && wu.m && cd.m) summary.wuCd = { wu: { dist: wu.m.dist, pace: wu.m.pace }, cd: { dist: cd.m.dist, pace: cd.m.pace } };
         const planKm = flatten(plan).reduce((a, s) => a + (s.dur.t === "d" ? s.dur.v : s.dur.t === "t" ? s.dur.v / (s.pace ? (s.pace[0] + s.pace[1]) / 2 : 330) * 1000 : 0), 0);
         if (planKm > 2000) { const df = (act.dist - planKm) / planKm; if (Math.abs(df) > 0.15) lines.push(`Total distance was ${km(act.dist)} against about ${km(planKm)} planned (${df > 0 ? "+" : ""}${Math.round(df * 100)}%).`); }
         if (!m.exact) lines.push("Note: this run wasn't recorded as a structured workout, so the reps were matched by distance. Treat the splits as approximate.");
@@ -8748,7 +8815,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.12";
+    const APP_VERSION = "4.13";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
