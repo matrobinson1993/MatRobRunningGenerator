@@ -7564,7 +7564,7 @@
         const a = rs[0], b = rs[rs.length - 1], dist = b.d - a.d, time = b.t - a.t;
         if (!(dist > 20) || !(time > 3)) return null;
         const hrs = rs.map(r => r.hr).filter(h => h > 0);
-        return { dist, time, pace: time / dist * 1000, hr: hrs.length ? mean(hrs) : null };
+        return { dist, time, pace: time / dist * 1000, hr: hrs.length ? mean(hrs) : null, max: hrs.length ? Math.max(...hrs) : null };
       }
       function matchSteps(act, plan) {
         const flat = flatten(plan);
@@ -7574,7 +7574,7 @@
           exact = true;
           flat.forEach((s, i) => {
             const l = act.laps[i]; if (!l || !(l.dist > 20)) { out.push({ s, m: null }); return; }
-            out.push({ s, m: { dist: l.dist, time: l.timer || l.elapsed, pace: (l.timer || l.elapsed) / l.dist * 1000, hr: l.hr } });
+            out.push({ s, m: { dist: l.dist, time: l.timer || l.elapsed, pace: (l.timer || l.elapsed) / l.dist * 1000, hr: l.hr, max: l.maxhr || null } });
           });
         } else {
           // No laps per step: walk along the recording, ending each step by its own distance or time
@@ -7604,14 +7604,14 @@
         const offOf = (p, t) => p < t[0] ? p - t[0] : p > t[1] ? p - t[1] : 0;   // seconds outside the target range (0 inside)
         const overallPace = act.time / act.dist * 1000;
         const hrAll = act.recs.map(r => r.hr).filter(h => h > 0);
-        const summary = { dist: act.dist, time: act.time, pace: overallPace, hr: hrAll.length ? Math.round(mean(hrAll)) : null };
+        const summary = { dist: act.dist, time: act.time, pace: overallPace, hr: hrAll.length ? Math.round(mean(hrAll)) : null, maxhr: hrAll.length ? Math.max(...hrAll) : null };
         const reps = work.length >= 2 && rec.length >= 1;
         const segEval = x => {
           if (!x || !x.m || !x.s.pace) return null;
           const t = x.s.pace[0] === x.s.pace[1] ? [x.s.pace[0] - 10, x.s.pace[1] + 10] : x.s.pace;
           const off = offOf(x.m.pace, t); return { t, dev: off, ok: Math.abs(off) <= TOL };
         };
-        const segRow = (label, x, e) => ({ n: label, plan: x.s.dur.t === "d" ? km(x.s.dur.v) : x.s.dur.t === "t" ? fmtT(x.s.dur.v) : km(x.m.dist), target: fmtP(x.s.pace[0]) + (x.s.pace[0] !== x.s.pace[1] ? "–" + fmtP(x.s.pace[1]) : ""), actual: fmtP(x.m.pace), dev: e.dev, ok: e.ok, hr: x.m.hr ? Math.round(x.m.hr) : null });
+        const segRow = (label, x, e) => ({ n: label, plan: x.s.dur.t === "d" ? km(x.s.dur.v) : x.s.dur.t === "t" ? fmtT(x.s.dur.v) : km(x.m.dist), target: fmtP(x.s.pace[0]) + (x.s.pace[0] !== x.s.pace[1] ? "–" + fmtP(x.s.pace[1]) : ""), actual: fmtP(x.m.pace), dev: e.dev, ok: e.ok, hr: x.m.hr ? Math.round(x.m.hr) : null, max: x.m.max || null });
 
         if (reps) {
           const devs = []; let ok = 0, counted = 0;
@@ -7619,7 +7619,7 @@
             const t = tgt(x.s), dev = t ? x.m.pace - (t[0] + t[1]) / 2 : null;
             const off = t ? offOf(x.m.pace, t) : null, inR = t ? Math.abs(off) <= TOL : null;
             if (t) { counted++; if (inR) ok++; devs.push(dev); }
-            rows.push({ n: i + 1, plan: x.s.dur.t === "d" ? Math.round(x.s.dur.v) + " m" : fmtT(x.s.dur.v), target: t ? fmtP(t[0]) + (t[0] !== t[1] ? "–" + fmtP(t[1]) : "") : "–", actual: fmtP(x.m.pace), dev: off, ok: inR, hr: x.m.hr ? Math.round(x.m.hr) : null });
+            rows.push({ n: i + 1, plan: x.s.dur.t === "d" ? (x.s.dur.v >= 1000 ? km(x.s.dur.v) : Math.round(x.s.dur.v) + "m") : fmtT(x.s.dur.v), target: t ? fmtP(t[0]) + (t[0] !== t[1] ? "–" + fmtP(t[1]) : "") : "–", actual: fmtP(x.m.pace), dev: off, ok: inR, hr: x.m.hr ? Math.round(x.m.hr) : null, max: x.m.max || null });
           });
           const wuE = segEval(wu), cdE = segEval(cd), repN = counted, repOk = ok;
           if (wuE) { rows.unshift(segRow("WU", wu, wuE)); counted++; if (wuE.ok) ok++; }
@@ -7637,6 +7637,8 @@
           }
           const hrs = work.map(x => x.m.hr).filter(Boolean);
           if (hrs.length >= 3) { const d = Math.round(hrs[hrs.length - 1] - hrs[0]); if (Math.abs(d) >= 3) lines.push(`Heart rate ${d > 0 ? "rose" : "fell"} ${Math.abs(d)} bpm from the first rep (${Math.round(hrs[0])}) to the last (${Math.round(hrs[hrs.length - 1])}).`); else lines.push(`Heart rate held steady across the reps (${Math.round(hrs[0])} to ${Math.round(hrs[hrs.length - 1])} bpm).`); }
+          const mx = work.map((x, i) => ({ i: i + 1, v: x.m.max })).filter(o => o.v);
+          if (mx.length) { const top = mx.reduce((a, b) => (b.v > a.v ? b : a)); lines.push(`Highest heart rate in the reps: ${Math.round(top.v)} bpm (rep ${top.i}).${summary.maxhr && summary.maxhr > top.v + 3 ? " Your peak for the whole run was " + Math.round(summary.maxhr) + " bpm." : ""}`); }
           const rp = rec.filter(x => x.s.dur.t === "t" || x.s.dur.t === "d");
           if (rp.length) {
             const pt = mean(rp.map(x => x.s.dur.t === "t" ? x.s.dur.v : x.s.dur.v / 1000 * 360)), at = mean(rp.map(x => x.m.time));
@@ -7670,6 +7672,7 @@
             }
           }
         }
+        if (!reps && summary.maxhr) lines.push(`Peak heart rate: ${Math.round(summary.maxhr)} bpm (average ${summary.hr} bpm).`);
         const segLine = (x, name) => {
           if (!x) return null;
           if (!x.m) return `${name}: not found in the file.`;
@@ -7683,7 +7686,7 @@
           const e2 = t ? m.pace - (t[0] + t[1]) / 2 : 0;
           if (t && e2 > 10 && name === "Cool-down") bits.push("a slow cool-down is a sign your legs were spent. Next time make it shorter or an easy walk-jog, and allow longer recoveries between reps or an easier next day");
           else if (t && e2 > 10 && name === "Warm-up") bits.push("a heavy warm-up can mean you're not fully recovered. Check your rest and fuel, and consider a longer, gentler warm-up");
-          return `${name}: ${km(m.dist)} in ${fmtT(m.time)} at ${fmtP(m.pace)}/km${m.hr ? ", " + Math.round(m.hr) + " bpm" : ""} (planned ${planTxt}): ${bits.join(", ")}.`;
+          return `${name}: ${km(m.dist)} in ${fmtT(m.time)} at ${fmtP(m.pace)}/km${m.hr ? ", " + Math.round(m.hr) + " bpm" + (m.max ? " (max " + Math.round(m.max) + ")" : "") : ""} (planned ${planTxt}): ${bits.join(", ")}.`;
         };
         const wl = segLine(wu, "Warm-up"), cl = segLine(cd, "Cool-down");
         if (wl) lines.push(wl); else if (m.steps.some(x => x.s.intensity === 2)) lines.push("No clear warm-up showed in the file.");
@@ -7700,9 +7703,9 @@
         const s = a.summary;
         const stat = (v, l) => `<div class="rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div></div>`;
         const bandCls = d => { const x = Math.abs(d == null ? 99 : Math.round(d)); return x <= 2 ? "text-green-600 dark:text-green-400" : x <= 5 ? "text-yellow-600 dark:text-yellow-400" : x <= 10 ? "text-orange-600 dark:text-orange-400" : "text-red-600 dark:text-red-400"; };
-        const tbl = a.rows.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Rep</th><th class="pr-2 font-medium">Plan</th><th class="pr-2 font-medium">Target</th><th class="pr-2 font-medium">Actual</th><th class="pr-2 font-medium">vs target</th><th class="font-medium">HR</th></tr></thead><tbody>${a.rows.map(r => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2">${r.n}</td><td class="pr-2">${r.plan}</td><td class="pr-2">${r.target}</td><td class="pr-2 font-semibold">${r.actual}</td><td class="pr-2 font-semibold ${bandCls(r.dev)}">${r.dev == null ? "–" : (Math.round(r.dev) > 0 ? "+" : "") + Math.round(r.dev) + " s"}</td><td>${r.hr || "–"}</td></tr>`).join("")}</tbody></table><p class="mt-1 text-[10px] text-gray-500">Seconds per km outside the target: <span class="text-green-600 dark:text-green-400 font-semibold">0–2 on target</span> · <span class="text-yellow-600 dark:text-yellow-400 font-semibold">3–5 close</span> · <span class="text-orange-600 dark:text-orange-400 font-semibold">6–10 off</span> · <span class="text-red-600 dark:text-red-400 font-semibold">over 10 well off</span></p></div>` : "";
+        const tbl = a.rows.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Rep</th><th class="pr-2 font-medium">Plan</th><th class="pr-2 font-medium">Target</th><th class="pr-2 font-medium">Actual</th><th class="pr-2 font-medium">vs target</th><th class="pr-2 font-medium">Avg HR</th><th class="font-medium">Max</th></tr></thead><tbody>${a.rows.map(r => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2">${r.n}</td><td class="pr-2 whitespace-nowrap">${r.plan}</td><td class="pr-2 whitespace-nowrap">${r.target}</td><td class="pr-2 font-semibold">${r.actual}</td><td class="pr-2 font-semibold ${bandCls(r.dev)}">${r.dev == null ? "–" : (Math.round(r.dev) > 0 ? "+" : "") + Math.round(r.dev) + " s"}</td><td class="pr-2">${r.hr || "–"}</td><td>${r.max ? Math.round(r.max) : "–"}</td></tr>`).join("")}</tbody></table><p class="mt-1 text-[10px] text-gray-500">Seconds per km outside the target: <span class="text-green-600 dark:text-green-400 font-semibold">0–2 on target</span> · <span class="text-yellow-600 dark:text-yellow-400 font-semibold">3–5 close</span> · <span class="text-orange-600 dark:text-orange-400 font-semibold">6–10 off</span> · <span class="text-red-600 dark:text-red-400 font-semibold">over 10 well off</span></p></div>` : "";
         return `${file ? `<div class="text-xs text-gray-500 mb-2">${esc2(file)}</div>` : ""}
-          <div class="grid grid-cols-2 gap-2">${stat(km(s.dist), "distance")}${stat(fmtT(s.time), "time")}${stat(fmtP(s.pace) + "/km", "average pace")}${stat(s.hr ? s.hr + " bpm" : "–", "average heart rate")}</div>
+          <div class="grid grid-cols-2 gap-2">${stat(km(s.dist), "distance")}${stat(fmtT(s.time), "time")}${stat(fmtP(s.pace) + "/km", "average pace")}${stat(s.hr ? s.hr + (s.maxhr ? " / " + Math.round(s.maxhr) : "") + " bpm" : "–", s.maxhr ? "avg / max heart rate" : "average heart rate")}</div>
           ${tbl}
           <ul class="mt-3 space-y-1.5 text-sm list-disc list-inside">${a.lines.map(l => `<li>${esc2(l)}</li>`).join("")}</ul>`;
       }
@@ -8832,7 +8835,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.17";
+    const APP_VERSION = "4.18";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
