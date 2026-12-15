@@ -8832,7 +8832,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.16";
+    const APP_VERSION = "4.17";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -8863,8 +8863,24 @@
       document.getElementById("updateBanner")?.classList.add("hidden");
     }
 
-    document.getElementById("updateDismiss")?.addEventListener("click", hideUpdateBanner);
-    document.getElementById("updateReload")?.addEventListener("click", () => location.reload());
+    // The banner sits lower in the page than this script, so listen on the document (a direct lookup here finds nothing).
+    async function reloadForUpdate(btn) {
+      if (btn) { btn.disabled = true; btn.textContent = "Updating…"; }
+      try {
+        const reg = window.__swRegistration || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+        if (reg) { await reg.update().catch(() => {}); if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" }); }
+        if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.filter(k => k.startsWith("matrob-run-")).map(k => caches.delete(k))); }
+      } catch (e) {}
+      // A fresh address makes the browser and any CDN fetch the newest page instead of a stored copy
+      const u = new URL(location.href); u.searchParams.set("v", Date.now());
+      location.replace(u.toString());
+    }
+    document.addEventListener("click", (e) => {
+      const r = e.target.closest("#updateReload"); if (r) { e.preventDefault(); reloadForUpdate(r); return; }
+      if (e.target.closest("#updateDismiss")) hideUpdateBanner();
+    });
+    // Tidy the address bar after an update reload
+    try { const q = new URL(location.href); if (q.searchParams.has("v")) { q.searchParams.delete("v"); history.replaceState(null, "", q.pathname + q.search + q.hash); } } catch (e) {}
 
     // If this page is older than the deployed build (e.g. served from a stale HTTP cache), say so.
     // Only show when the deployed version is strictly newer, so it can never loop.

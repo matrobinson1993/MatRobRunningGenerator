@@ -1,7 +1,7 @@
 /* MatRob Run — service worker
  * Keep CACHE_VERSION in sync with APP_VERSION in index.html when you ship a new build.
  */
-const CACHE_VERSION = "4.16";
+const CACHE_VERSION = "4.17";
 const CACHE = "matrob-run-v" + CACHE_VERSION;
 
 const PRECACHE = [
@@ -18,6 +18,10 @@ self.addEventListener("install", (event) => {
       cache.addAll(PRECACHE).catch(() => cache.add("./index.html").catch(() => {}))
     ).then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
