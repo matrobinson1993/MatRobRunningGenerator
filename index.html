@@ -1026,7 +1026,7 @@
       <div id="outSteps" class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
         <!-- Steps injected here -->
       </div>
-      <div class="flex flex-wrap gap-2"><button type="button" data-send="single" class="no-print px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium inline-flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 9v3l2 1M9 2h6M9 22h6"/></svg>Send to Garmin</button></div>
+      <div class="flex flex-wrap gap-2"><button type="button" data-send="single" class="no-print px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium inline-flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 9v3l2 1M9 2h6M9 22h6"/></svg>Send to Garmin</button><button type="button" data-rr="single" class="no-print px-4 py-2.5 border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30 rounded-xl font-medium">Analyse your run</button></div>
     </div>
   </main>
 
@@ -6003,6 +6003,10 @@
     }
 
     document.getElementById("generateSingleBtn")?.addEventListener("click", generateSingleWorkout);
+    document.querySelector('[data-rr="single"]')?.addEventListener("click", () => {
+      const sw = window.__lastSingle; if (!sw) return;
+      RunReview.open({ title: sw.title, steps: sw.steps, km: sw.km, type: "single" });
+    });
     document.getElementById("singleWorkoutType")?.addEventListener("change", e => {
       document.getElementById("singleRaceWrap")?.classList.toggle("hidden", e.target.value !== "rehearsal");
     });
@@ -6846,6 +6850,8 @@
                   <div class="font-semibold text-sm ${d.done ? "line-through opacity-70" : ""}">${d.title}</div>
                   <div class="text-[11px] text-brand-700 dark:text-brand-300 italic">Why: ${why}</div>
                   <div class="mt-1 space-y-0.5">${steps}</div>
+                  ${d.review ? `<details class="mt-2 rounded-lg border border-brand-200 dark:border-brand-800 bg-brand-50/60 dark:bg-brand-900/20 p-2 text-xs"><summary class="cursor-pointer font-semibold">Run review${d.review.summary && d.review.summary.onTarget ? " · " + (d.review.summary.onTarget.includes("/") ? d.review.summary.onTarget + " reps on target" : d.review.summary.onTarget === "on" ? "on target" : d.review.summary.onTarget === "fast" ? "ran fast" : "ran slow") : ""}</summary><div class="mt-2">${RunReview.resultHtml({ summary: d.review.summary, lines: d.review.lines, rows: d.review.rows || [] }, d.review.file)}</div></details>` : ""}
+                  ${d.steps && d.steps.length && d.type !== "rest" ? `<button type="button" class="rr-btn no-print mt-2 text-xs font-semibold px-2.5 py-1 rounded-lg border border-brand-400 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30" data-w="${wi}" data-d="${di}">${d.review ? "Replace run file" : "Analyse your run"}</button>` : ""}
                   <div class="mt-2 flex items-center gap-1">
                     <span class="text-xs text-gray-500 mr-1">Rate:</span>
                     ${stars}
@@ -6895,6 +6901,15 @@
             card.classList.remove("border-brand-400", "bg-brand-50/50", "dark:bg-brand-900/20");
             card.querySelector(".font-semibold")?.classList.remove("line-through", "opacity-70");
           }
+        });
+      });
+
+      trackWeeks.querySelectorAll(".rr-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const w = parseInt(btn.dataset.w), di = parseInt(btn.dataset.d), day = plan.weeks[w].days[di];
+          RunReview.open({ title: day.title, steps: day.steps, km: day.km, type: day.type, onSave: rv => {
+            day.review = rv; saveProgress();
+          } });
         });
       });
 
@@ -7354,9 +7369,300 @@
       const BC = "no-print shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-brand-400 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/30";
       return {
         reg: (k, p) => { REG[k] = p; },
-        dayBtn: () => ""   // per-day Garmin .json downloads removed: use Send to Garmin
+        dayBtn: () => "",   // per-day Garmin .json downloads removed: use Send to Garmin
+        parseDay
       };
     })();
+
+    // ========== RUN REVIEW: read a finished Garmin activity file and compare it with the planned workout ==========
+    // Runs entirely in the browser: the file never leaves the phone.
+    const RunReview = (() => {
+      const fmtP = s => { if (!isFinite(s) || s <= 0) return "–"; s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+      const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+      const km = m => (m / 1000).toFixed(2).replace(/\.?0+$/, "") + " km";
+      const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+      const esc2 = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+      // ---------- FIT decoder (laps + records only) ----------
+      function parseFit(buf) {
+        const dv = new DataView(buf), u8 = new Uint8Array(buf);
+        const hs = dv.getUint8(0);
+        if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== ".FIT") throw new Error("That isn't a FIT file.");
+        const end = hs + dv.getUint32(4, true);
+        const defs = {}, laps = [], recs = [];
+        let p = hs, lastTs = 0;
+        const rd = (off, size, bt, le) => {
+          const t = bt & 0x1f;
+          switch (t) {
+            case 1: return size === 1 ? (dv.getInt8(off) === 0x7f ? null : dv.getInt8(off)) : null;
+            case 0: case 2: case 10: case 13: { const v = dv.getUint8(off); return (v === 0xff && t !== 10 && t !== 13) || (t === 10 && v === 0) ? null : v; }
+            case 3: { const v = dv.getInt16(off, le); return v === 0x7fff ? null : v; }
+            case 4: case 11: { const v = dv.getUint16(off, le); return v === 0xffff || (t === 11 && v === 0) ? null : v; }
+            case 5: { const v = dv.getInt32(off, le); return v === 0x7fffffff ? null : v; }
+            case 6: case 12: { const v = dv.getUint32(off, le); return v === 0xffffffff || (t === 12 && v === 0) ? null : v; }
+            default: return null;
+          }
+        };
+        while (p < end) {
+          const h = dv.getUint8(p++);
+          if (h & 0x80) {   // compressed-timestamp data message
+            const lt = (h >> 5) & 3, d = defs[lt]; if (!d) throw new Error("Unreadable FIT data.");
+            lastTs = (lastTs & ~31) | (h & 31);
+            p += d.size; continue;
+          }
+          const lt = h & 15;
+          if (h & 0x40) {   // definition
+            p++; const le = dv.getUint8(p++) === 0, gm = dv.getUint16(p, le); p += 2;
+            const nf = dv.getUint8(p++), fields = []; let size = 0;
+            for (let i = 0; i < nf; i++) { const f = { n: dv.getUint8(p), s: dv.getUint8(p + 1), t: dv.getUint8(p + 2), o: size }; p += 3; size += f.s; fields.push(f); }
+            if (h & 0x20) { const nd = dv.getUint8(p++); for (let i = 0; i < nd; i++) { size += dv.getUint8(p + 1); p += 3; } }
+            defs[lt] = { gm, le, fields, size };
+          } else {
+            const d = defs[lt]; if (!d) throw new Error("Unreadable FIT data.");
+            const v = {};
+            if (d.gm === 19 || d.gm === 20 || d.gm === 18) for (const f of d.fields) v[f.n] = rd(p + f.o, f.s, f.t, d.le);
+            p += d.size;
+            if (d.gm === 20) {
+              if (v[253] != null) lastTs = v[253];
+              const sp = v[78] != null ? v[78] / 1000 : v[6] != null ? v[6] / 1000 : null;
+              recs.push({ t: v[253], d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp });
+            } else if (d.gm === 19) {
+              laps.push({ start: v[2], elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
+            }
+          }
+        }
+        return finish({ laps, recs, src: "fit" });
+      }
+
+      // ---------- TCX ----------
+      function parseTcx(text) {
+        const x = new DOMParser().parseFromString(text, "text/xml");
+        if (x.querySelector("parsererror")) throw new Error("That file couldn't be read.");
+        const num = (el, tag) => { const n = el && el.getElementsByTagName(tag)[0]; return n ? parseFloat(n.textContent) : null; };
+        const hrOf = el => { const h = el && el.getElementsByTagName("HeartRateBpm")[0]; const v = h && h.getElementsByTagName("Value")[0]; return v ? parseFloat(v.textContent) : null; };
+        const laps = [], recs = [];
+        for (const L of x.getElementsByTagName("Lap")) {
+          const ah = L.getElementsByTagName("AverageHeartRateBpm")[0], mh = L.getElementsByTagName("MaximumHeartRateBpm")[0];
+          const tot = num(L, "TotalTimeSeconds");
+          laps.push({ start: Date.parse(L.getAttribute("StartTime")) / 1000, elapsed: tot || 0, timer: tot || 0, dist: num(L, "DistanceMeters") || 0,
+            hr: ah ? parseFloat(ah.getElementsByTagName("Value")[0].textContent) : null, maxhr: mh ? parseFloat(mh.getElementsByTagName("Value")[0].textContent) : null,
+            intensity: (L.getElementsByTagName("Intensity")[0] || {}).textContent === "Resting" ? 1 : 0 });
+        }
+        for (const t of x.getElementsByTagName("Trackpoint")) {
+          const tm = t.getElementsByTagName("Time")[0];
+          recs.push({ t: tm ? Date.parse(tm.textContent) / 1000 : null, d: num(t, "DistanceMeters"), hr: hrOf(t), sp: null });
+        }
+        return finish({ laps, recs, src: "tcx" });
+      }
+
+      function finish(a) {
+        a.recs = a.recs.filter(r => r.t != null && r.d != null).sort((p, q) => p.t - q.t);
+        if (a.recs.length < 20 && !a.laps.length) throw new Error("No running data found in that file. Is it a GPS run?");
+        const f = a.recs[0], l = a.recs[a.recs.length - 1];
+        a.dist = l ? l.d - f.d : a.laps.reduce((s, x) => s + x.dist, 0);
+        a.time = l ? l.t - f.t : a.laps.reduce((s, x) => s + x.timer, 0);
+        if (!(a.dist > 200)) throw new Error("That activity is too short to review.");
+        return a;
+      }
+
+      // ---------- ZIP (Garmin "Export Original" gives a .zip holding the .fit) ----------
+      async function unzipFirst(buf) {
+        const dv = new DataView(buf), u8 = new Uint8Array(buf);
+        let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+        if (e < 0) throw new Error("That zip couldn't be read.");
+        const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+        for (let i = 0; i < n; i++) {
+          const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+          const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+          if (!/\.(fit|tcx)$/i.test(name)) continue;
+          const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u8.slice(ds, ds + csz);
+          let out;
+          if (meth === 0) out = raw;
+          else if (meth === 8 && typeof DecompressionStream !== "undefined") out = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+          else throw new Error("Couldn't open that zip on this browser. Unzip it and choose the .fit file inside.");
+          return { name, buf: out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) };
+        }
+        throw new Error("No .fit or .tcx file found inside that zip.");
+      }
+
+      async function readFile(file) {
+        let buf = await file.arrayBuffer(), name = file.name;
+        if (/\.zip$/i.test(name)) { const z = await unzipFirst(buf); buf = z.buf; name = z.name; }
+        if (/\.tcx$|\.xml$/i.test(name)) return parseTcx(new TextDecoder().decode(buf));
+        return parseFit(buf);
+      }
+
+      // ---------- Plan → flat list of steps ----------
+      function flatten(steps) {
+        const out = [];
+        (function go(list) { for (const s of list) { if (s.kind === "repeat") for (let i = 0; i < s.count; i++) go(s.steps); else out.push(s); } })(steps);
+        return out;
+      }
+
+      // ---------- Slice the activity into the planned steps ----------
+      function sliceByDist(recs, d0, d1) { return recs.filter(r => r.d >= d0 && r.d <= d1); }
+      function metrics(rs) {
+        if (rs.length < 2) return null;
+        const a = rs[0], b = rs[rs.length - 1], dist = b.d - a.d, time = b.t - a.t;
+        if (!(dist > 20) || !(time > 3)) return null;
+        const hrs = rs.map(r => r.hr).filter(h => h > 0);
+        return { dist, time, pace: time / dist * 1000, hr: hrs.length ? mean(hrs) : null };
+      }
+      function matchSteps(act, plan) {
+        const flat = flatten(plan);
+        const hasLapSteps = act.laps.length >= 2 && act.laps.some(l => l.stepIdx != null);
+        const out = []; let exact = false;
+        if ((hasLapSteps && Math.abs(act.laps.length - flat.length) <= 1) || (act.laps.length >= 2 && act.laps.length === flat.length)) {
+          exact = true;
+          flat.forEach((s, i) => {
+            const l = act.laps[i]; if (!l || !(l.dist > 20)) { out.push({ s, m: null }); return; }
+            out.push({ s, m: { dist: l.dist, time: l.timer || l.elapsed, pace: (l.timer || l.elapsed) / l.dist * 1000, hr: l.hr } });
+          });
+        } else {
+          // No laps per step: walk along the recording, ending each step by its own distance or time
+          const R = act.recs; let a = 0;
+          flat.forEach((s, k) => {
+            let b = a;
+            const last = k === flat.length - 1;
+            if (s.dur.t === "d") { while (b < R.length - 1 && R[b].d - R[a].d < s.dur.v) b++; }
+            else if (s.dur.t === "t") { while (b < R.length - 1 && R[b].t - R[a].t < s.dur.v) b++; }
+            else { while (b < R.length - 1 && (last || R[b].d - R[a].d < 1000)) b++; }
+            out.push({ s, m: metrics(R.slice(a, b + 1)) }); a = b;
+          });
+        }
+        return { steps: out, exact };
+      }
+
+      // ---------- Analysis ----------
+      const isWork = s => s.intensity === 0 || s.intensity === 5;
+      function analyse(act, plan, meta) {
+        const lines = [], rows = [];
+        const m = matchSteps(act, plan);
+        const work = m.steps.filter(x => isWork(x.s) && x.m && x.s.dur.t !== "o");
+        const rec = m.steps.filter(x => x.s.intensity === 4 && x.m);
+        const wu = m.steps.find(x => x.s.intensity === 2), cd = m.steps.find(x => x.s.intensity === 3);
+        const tgt = s => s.pace ? (s.pace[0] === s.pace[1] ? [s.pace[0] - 5, s.pace[1] + 5] : s.pace) : null;
+        const TOL = 3;
+        const overallPace = act.time / act.dist * 1000;
+        const hrAll = act.recs.map(r => r.hr).filter(h => h > 0);
+        const summary = { dist: act.dist, time: act.time, pace: overallPace, hr: hrAll.length ? Math.round(mean(hrAll)) : null };
+        const reps = work.length >= 2 && rec.length >= 1;
+
+        if (reps) {
+          const devs = []; let ok = 0, counted = 0;
+          work.forEach((x, i) => {
+            const t = tgt(x.s), dev = t ? x.m.pace - (t[0] + t[1]) / 2 : null;
+            const inR = t ? (x.m.pace >= t[0] - TOL && x.m.pace <= t[1] + TOL) : null;
+            if (t) { counted++; if (inR) ok++; devs.push(dev); }
+            rows.push({ n: i + 1, plan: x.s.dur.t === "d" ? Math.round(x.s.dur.v) + " m" : fmtT(x.s.dur.v), target: t ? fmtP(t[0]) + (t[0] !== t[1] ? "–" + fmtP(t[1]) : "") : "–", actual: fmtP(x.m.pace), dev, ok: inR, hr: x.m.hr ? Math.round(x.m.hr) : null });
+          });
+          summary.onTarget = counted ? ok + "/" + counted : null;
+          if (counted) lines.push(`Pace on target: ${ok} of ${counted} reps within the planned range.`);
+          if (devs.length >= 2) {
+            const bias = mean(devs);
+            if (Math.abs(bias) >= 2) lines.push(`On average you ran ${Math.abs(Math.round(bias))} s/km ${bias < 0 ? "faster" : "slower"} than the middle of the target.`);
+            else lines.push("Your average rep pace sat right on target.");
+            const h = Math.floor(devs.length / 2), a = mean(devs.slice(0, h)), b = mean(devs.slice(devs.length - h));
+            if (b - a > 4) lines.push(`You faded: the last ${h} reps were ${Math.round(b - a)} s/km slower than the first ${h}. Starting a touch easier would help hold the pace.`);
+            else if (a - b > 4) lines.push(`You got faster: the last ${h} reps were ${Math.round(a - b)} s/km quicker than the first ${h}. A sign the early reps were controlled.`);
+            else lines.push("Pacing was even across the reps, with the first and last reps within a few seconds per km.");
+          }
+          const hrs = work.map(x => x.m.hr).filter(Boolean);
+          if (hrs.length >= 3) { const d = Math.round(hrs[hrs.length - 1] - hrs[0]); if (Math.abs(d) >= 3) lines.push(`Heart rate ${d > 0 ? "rose" : "fell"} ${Math.abs(d)} bpm from the first rep (${Math.round(hrs[0])}) to the last (${Math.round(hrs[hrs.length - 1])}).`); else lines.push(`Heart rate held steady across the reps (${Math.round(hrs[0])} to ${Math.round(hrs[hrs.length - 1])} bpm).`); }
+          const rp = rec.filter(x => x.s.dur.t === "t" || x.s.dur.t === "d");
+          if (rp.length) {
+            const pt = mean(rp.map(x => x.s.dur.t === "t" ? x.s.dur.v : x.s.dur.v / 1000 * 360)), at = mean(rp.map(x => x.m.time));
+            if (at > pt * 1.2) lines.push(`Recoveries ran long: about ${fmtT(at)} against ${fmtT(pt)} planned. More rest can let the next rep go faster than planned.`);
+            else if (at < pt * 0.8) lines.push(`Recoveries were short: about ${fmtT(at)} against ${fmtT(pt)} planned, so later reps cost more.`);
+            else lines.push(`Recoveries were close to plan (${fmtT(at)}).`);
+          }
+        } else {
+          const body = m.steps.filter(x => isWork(x.s) && x.m);
+          const main = body.sort((a, b) => b.m.dist - a.m.dist)[0];
+          const t = main && tgt(main.s);
+          // Split the main block in halves for pacing and heart-rate drift
+          const d0 = act.recs[0].d + (wu && wu.m ? wu.m.dist : 0), mainDist = main ? main.m.dist : act.dist;
+          const rs = act.recs.filter(r => r.d >= d0 && r.d <= d0 + mainDist);
+          const mid = d0 + mainDist / 2, A = metrics(rs.filter(r => r.d <= mid)), B = metrics(rs.filter(r => r.d >= mid));
+          const mp = main ? main.m.pace : overallPace;
+          if (t) {
+            const dev = mp - (t[0] + t[1]) / 2, inR = mp >= t[0] - TOL && mp <= t[1] + TOL;
+            summary.onTarget = inR ? "on" : (dev < 0 ? "fast" : "slow");
+            lines.push(inR ? `Average pace ${fmtP(mp)}/km was inside the target range (${fmtP(t[0])}–${fmtP(t[1])}/km).` : `Average pace ${fmtP(mp)}/km was ${Math.abs(Math.round(dev))} s/km ${dev < 0 ? "faster" : "slower"} than the target (${fmtP(t[0])}–${fmtP(t[1])}/km).${dev < 0 && /easy|recovery|long/i.test(meta.title || "") ? " Easy running works best when it stays easy." : ""}`);
+          }
+          if (A && B) {
+            const sd = B.pace - A.pace;
+            if (sd > 6) lines.push(`You slowed in the second half by ${Math.round(sd)} s/km (${fmtP(A.pace)} to ${fmtP(B.pace)}).`);
+            else if (sd < -6) lines.push(`You ran a negative split: the second half was ${Math.round(-sd)} s/km faster.`);
+            else lines.push("Pacing was steady from the first half to the second.");
+            if (A.hr && B.hr) {
+              const dr = B.hr - A.hr, pc = Math.round(dr / A.hr * 100);
+              if (Math.abs(sd) <= 15 && dr >= 4) lines.push(`Heart rate drifted up ${Math.round(dr)} bpm (${pc}%) at a similar pace. Heat, fatigue or fuelling can cause this; under about 5% is normal.`);
+              else if (Math.abs(sd) <= 15) lines.push(`Heart rate stayed steady (${Math.round(A.hr)} to ${Math.round(B.hr)} bpm).`);
+            }
+          }
+        }
+        if (wu && wu.m) lines.push(`Warm-up: ${km(wu.m.dist)} at ${fmtP(wu.m.pace)}/km.`);
+        else if (m.steps.some(x => x.s.intensity === 2)) lines.push("No clear warm-up showed in the file.");
+        if (cd && cd.m) lines.push(`Cool-down: ${km(cd.m.dist)} at ${fmtP(cd.m.pace)}/km.`);
+        const planKm = flatten(plan).reduce((a, s) => a + (s.dur.t === "d" ? s.dur.v : s.dur.t === "t" ? s.dur.v / (s.pace ? (s.pace[0] + s.pace[1]) / 2 : 330) * 1000 : 0), 0);
+        if (planKm > 2000) { const df = (act.dist - planKm) / planKm; if (Math.abs(df) > 0.15) lines.push(`Total distance was ${km(act.dist)} against about ${km(planKm)} planned (${df > 0 ? "+" : ""}${Math.round(df * 100)}%).`); }
+        if (!m.exact) lines.push("Note: this run wasn't recorded as a structured workout, so the reps were matched by distance. Treat the splits as approximate.");
+        return { summary, lines, rows, exact: m.exact };
+      }
+
+      // ---------- Modal UI ----------
+      function resultHtml(a, file) {
+        const s = a.summary;
+        const stat = (v, l) => `<div class="rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div></div>`;
+        const tbl = a.rows.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Rep</th><th class="pr-2 font-medium">Plan</th><th class="pr-2 font-medium">Target</th><th class="pr-2 font-medium">Actual</th><th class="pr-2 font-medium">vs target</th><th class="font-medium">HR</th></tr></thead><tbody>${a.rows.map(r => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2">${r.n}</td><td class="pr-2">${r.plan}</td><td class="pr-2">${r.target}</td><td class="pr-2 font-semibold">${r.actual}</td><td class="pr-2 ${r.ok ? "text-green-600 dark:text-green-400" : "text-amber-600 dark:text-amber-400"}">${r.dev == null ? "–" : (r.dev > 0 ? "+" : "") + Math.round(r.dev) + " s"}</td><td>${r.hr || "–"}</td></tr>`).join("")}</tbody></table></div>` : "";
+        return `${file ? `<div class="text-xs text-gray-500 mb-2">${esc2(file)}</div>` : ""}
+          <div class="grid grid-cols-2 gap-2">${stat(km(s.dist), "distance")}${stat(fmtT(s.time), "time")}${stat(fmtP(s.pace) + "/km", "average pace")}${stat(s.hr ? s.hr + " bpm" : "–", "average heart rate")}</div>
+          ${tbl}
+          <ul class="mt-3 space-y-1.5 text-sm list-disc list-inside">${a.lines.map(l => `<li>${esc2(l)}</li>`).join("")}</ul>`;
+      }
+
+      function open(opts) {   // opts: { title, steps, km, onSave }
+        let wrap = document.getElementById("rrModal");
+        if (wrap) wrap.remove();
+        wrap = document.createElement("div"); wrap.id = "rrModal";
+        wrap.className = "no-print fixed inset-0 z-[95] bg-slate-950/60 p-4 flex items-end sm:items-center justify-center";
+        wrap.innerHTML = `<section class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="rrTitle">
+          <div class="flex items-start justify-between gap-3"><div><h2 id="rrTitle" class="text-lg font-bold">Analyse your run</h2><p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">${esc2(opts.title || "")}</p></div>
+          <button type="button" id="rrX" class="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800" aria-label="Close">&times;</button></div>
+          <div id="rrBody" class="mt-3">
+            <label class="block w-full text-center rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-5 cursor-pointer hover:border-brand-500">
+              <span class="font-semibold text-sm">Choose your Garmin file</span><span class="block text-xs text-gray-500 mt-1">.fit, .zip or .tcx. It's read on your phone and never uploaded.</span>
+              <input id="rrFile" type="file" accept=".fit,.zip,.tcx,.xml,application/zip,application/octet-stream" class="sr-only"></label>
+            <details class="mt-3 text-xs text-gray-600 dark:text-gray-400"><summary class="cursor-pointer font-semibold">How do I get the file?</summary>
+              <ol class="list-decimal list-inside space-y-1 mt-2"><li>Open the run on <b>connect.garmin.com</b> in a browser (not the phone app).</li><li>Tap the <b>⋯</b> or gear menu, then <b>Export Original</b> (a .zip with the .fit inside) or <b>Export to TCX</b>.</li><li>Come back here and choose the downloaded file.</li></ol>
+              <p class="mt-2">Best results come from running the workout as a structured workout from your watch's Training → Workouts, so each rep is its own lap.</p></details>
+          </div></section>`;
+        document.body.appendChild(wrap); document.body.style.overflow = "hidden";
+        const close = () => { wrap.remove(); document.body.style.overflow = ""; };
+        wrap.addEventListener("click", e => { if (e.target === wrap) close(); });
+        wrap.querySelector("#rrX").onclick = close;
+        wrap.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+        wrap.querySelector("#rrFile").addEventListener("change", async e => {
+          const f = e.target.files && e.target.files[0]; if (!f) return;
+          const body = wrap.querySelector("#rrBody"); body.innerHTML = `<p class="text-sm text-gray-500">Reading ${esc2(f.name)}…</p>`;
+          try {
+            const act = await readFile(f);
+            const parsed = FITUI.parseDay({ steps: opts.steps, km: opts.km, type: opts.type || "run" });
+            const res = analyse(act, parsed.steps, { title: opts.title });
+            const store = { at: new Date().toISOString(), file: f.name, summary: res.summary, lines: res.lines, rows: res.rows };
+            if (opts.onSave) opts.onSave(store);
+            body.innerHTML = resultHtml(res, f.name) + `<div class="mt-4 flex gap-2"><button type="button" id="rrDone" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Done</button></div>` + (opts.onSave ? `<p class="text-xs text-gray-500 mt-2">Saved to this workout.</p>` : "");
+            body.querySelector("#rrDone").onclick = close;
+          } catch (err) {
+            body.innerHTML = `<p class="text-sm text-red-600 dark:text-red-400">${esc2(err.message || "That file couldn't be read.")}</p><button type="button" id="rrAgain" class="mt-3 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-sm font-semibold">Try another file</button>`;
+            body.querySelector("#rrAgain").onclick = () => open(opts);
+          }
+        });
+      }
+      return { open, resultHtml, analyse, parseFit, parseTcx, flatten };
+    })();
+    window.__rr = Object.assign({ parseDay: FITUI.parseDay }, RunReview);
 
     document.getElementById("themeToggle").addEventListener("click", () => {
       document.documentElement.classList.toggle("dark");
@@ -8413,7 +8719,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.10";
+    const APP_VERSION = "4.11";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
