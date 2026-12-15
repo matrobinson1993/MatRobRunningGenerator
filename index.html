@@ -2012,7 +2012,7 @@
       _pmKey = key;
       _pmVal = {
         vdot: v,
-        E: at(0.697), Emid: at(0.6785), eFast: at(0.697), eSlow: at(0.66), float: at(0.75),
+        R: at(0.60), E: at(0.697), Emid: at(0.6785), eFast: at(0.697), eSlow: at(0.66), float: at(0.75),
         M: rp(42195), T: at(0.881), over: at(0.905), under: at(0.85),
         I: at(0.973), r400: rp(1500), r600: rp(2000), r800: rp(3000),
         mile: rp(5000), k2: at(0.925), mile2: at(0.90), cv: at(0.925), r3k: rp(3000), r5k: rp(5000),
@@ -2031,6 +2031,8 @@
     function PRab(fastSec, slowSec) { return `${formatPace(fastSec)} – ${formatPace(slowSec)}`; }
 
     /** Long-run pace: a touch slower than easy (~64% of VDOT) so time on feet stays aerobic */
+    /** Recovery pace: 60% of VDOT, used for cool-downs and jog recoveries (±10 s/km) */
+    function getRecPace() { const m = PMdl(); return PR(m.R, 10); }
     function getLongPace() { const m = PMdl(); return PRab(m.lFast, m.lSlow); }
     function getEasyPace() {
       const m = PMdl();
@@ -2458,7 +2460,7 @@
             `2. Main: ${reps} × 400m @ ${pace400}/km`,
             `   Recovery: 45–60 sec walk or rest after each`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2481,7 +2483,7 @@
             `2. Main: ${reps} × 600m @ ${pace600}/km`,
             `   Recovery: 60–75 sec walk or rest after each`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2504,7 +2506,7 @@
             `2. Main: ${reps} × 800m @ ${pace800}/km`,
             `   Recovery: 75–90 sec walk or rest after each`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2527,7 +2529,7 @@
             `2. Main: ${reps} × 1,000m @ ${PR(PM.I)}/km`,
             `   Recovery: 1 min walk or rest after each`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2550,7 +2552,7 @@
             `2. Main: ${reps} × 1.6 km @ ${mileFast}/km`,
             `   Recovery: 2 min walk or rest after each`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2573,7 +2575,7 @@
             `2. Main: ${reps} × 3.2 km @ ${PR(PM.mile2)}/km`,
             `   Recovery: 3 min walk or full rest between reps`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2613,9 +2615,9 @@
             steps: [
               `1. Warm-up: ${wuKm} km @ ${easyPace}/km + strides`,
               `2. Main: ${reps} × ${pieceLabel} km @ ${threshPace}/km`,
-              `   Recovery: ${recMinEach} min easy jog @ ${easyPace}/km between reps`,
+              `   Recovery: ${recMinEach} min easy jog @ ${getRecPace()}/km between reps`,
               `   Quality work: ${workKm} km (split — early-block threshold)`,
-              `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+              `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
               `Total ≈ ${totKm} km · ~${totalMin} min`
             ]
           };
@@ -2632,7 +2634,7 @@
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + strides`,
             `2. Main: ${tempoKm} km continuous @ ${threshPace}/km`,
             `   Quality work: ${tempoKm} km`,
-            `3. Cool-down: ${cdKm} km @ ${easyPace}/km`,
+            `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
           ]
         };
@@ -2666,8 +2668,8 @@
               steps: [
                 `1. Warm-up: ${wuKm} km @ ${easy}/km + strides`,
                 `2. Main: 4 × 4 min @ ${pace3k}/km`,
-                `   Recovery: 4 min very easy jog @ ${easy}/km`,
-                `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+                `   Recovery: 4 min very easy jog @ ${getRecPace()}/km`,
+                `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
                 `Total ≈ ${tot} km`
               ]
             };
@@ -2683,7 +2685,7 @@
                 `1. Warm-up: ${wuKm} km @ ${easy}/km`,
                 `2. Main: 8–10 × 100 m @ ${paceStride}/km`,
                 `   Recovery: 1 full minute standing rest after each`,
-                `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+                `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
                 `Total ≈ ${tot} km`
               ]
             };
@@ -2698,7 +2700,7 @@
             steps: [
               `1. Warm-up: ${wuKm} km @ ${easy}/km`,
               `2. Main: 10–12 × (1 min @ ${paceFastFartlek}/km / 1 min easy jog @ ${easy}/km)`,
-              `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+              `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
               `Total ≈ ${tot} km`
             ]
           };
@@ -2715,8 +2717,8 @@
               steps: [
                 `1. Warm-up: ${wuKm} km @ ${easy}/km + strides`,
                 `2. Main: 6 × 1,000 m @ ${gp}/km`,
-                `   Recovery: 60 s jog @ ${easy}/km`,
-                `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+                `   Recovery: 60 s jog @ ${getRecPace()}/km`,
+                `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
                 `Total ≈ ${tot} km`
               ]
             };
@@ -2739,7 +2741,7 @@
                 `   800 m @ ${PR(PM.r800)}/km`,
                 `   Rest: 60 s`,
                 `   400 m @ ${PR(PM.r400)}/km`,
-                `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+                `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
                 `Total ≈ ${tot} km`
               ]
             };
@@ -2755,7 +2757,7 @@
               `1. Warm-up: ${wuKm} km @ ${easy}/km`,
               `2. Main: 3 × 1,500 m @ ${paceCV}/km · 90 s rest`,
               `3. Then: 4 × 100 m @ ${paceStride}/km · walk back`,
-              `4. Cool-down: ${cdKm} km @ ${easy}/km`,
+              `4. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
               `Total ≈ ${tot} km`
             ]
           };
@@ -2776,8 +2778,8 @@
               steps: [
                 `1. Warm-up: ${wuKm} km @ ${easy}/km`,
                 `2. Main: 4 × 1.6 km @ ${gp}/km`,
-                `   Recovery: exactly 2 min easy jog @ ${easy}/km`,
-                `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+                `   Recovery: exactly 2 min easy jog @ ${getRecPace()}/km`,
+                `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
                 `Total ≈ ${tot} km`
               ]
             };
@@ -2791,7 +2793,7 @@
             steps: [
               `1. Warm-up: ${wuKm} km @ ${easy}/km`,
               `2. Main: 30 min continuous — alternate 3 min @ ${paceAboveThresh}/km / 2 min @ ${paceBelowThresh}/km`,
-              `3. Cool-down: ${cdKm} km @ ${easy}/km`,
+              `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
               `Total ≈ ${tot} km`
             ]
           };
@@ -3235,7 +3237,7 @@
           `2. Main set: ${rec.reps} × ${rec.min} min @ ${rp}/km`,
           `   · Between reps: 1.0 km float @ ${floatP}/km`,
           `   · Work ≈ ${rec.workKm} km @ RP · Floats ≈ ${rec.floatKm} km`,
-          `3. Cool-down: ${cd} km @ ${easyPace}/km`,
+          `3. Cool-down: ${cd} km @ ${getRecPace()}/km`,
           `Total ≈ ${longRunKm} km`,
           ...(race === "half" || race === "marathon"
             ? [`Fueling: practice gel/drink during this session — same products as race day`]
@@ -3259,7 +3261,7 @@
           `6. 3.2 km @ ${cut3}/km`,
           `7. Float: 1.6 km @ ${floatP}/km`,
           `8. 1.6 km @ ${cut4}/km`,
-          `9. Cool-down: ${cdCut} km @ ${easyPace}/km`,
+          `9. Cool-down: ${cdCut} km @ ${getRecPace()}/km`,
           `Total ≈ ${longRunKm} km`,
           `Fueling: practice gel/drink from ~40–45 min, then every 20–25 min`
         ]);
@@ -3305,7 +3307,7 @@
           `2. Main set: ${adjustedReps} × [3–4 min hard / 2 min float] (~${fartlekWorkKm} km):`,
           `   · Hard: @ ${hard}/km`,
           `   · Float: @ ${floatP}/km`,
-          `3. Cool-down: ${fartlekCd} km @ ${easyPace}/km`,
+          `3. Cool-down: ${fartlekCd} km @ ${getRecPace()}/km`,
           `Total ≈ ${longRunKm} km (WU ${fartlekWu} + work ~${fartlekWorkKm} + CD ${fartlekCd})`,
           ...(race === "half" || race === "marathon"
             ? [`Fueling: practice mid-run nutrition on this long run`]
@@ -5400,7 +5402,7 @@
         return { cand: ch.cand, r: ch.r, wu: Number(wu.toFixed(1)), cd: Number(cd.toFixed(1)), totalKm: Number(tKm.toFixed(1)), totalMin: Math.round(tMin) };
       }
       const wuLine = wu => `1. Warm-up: ${wu} km @ ${easyStr}/km${strTxt}`;
-      const cdLine = (n, cd) => `${n}. Cool-down: ${cd} km @ ${easyStr}/km`;
+      const cdLine = (n, cd) => `${n}. Cool-down: ${cd} km @ ${formatPace(PM.R)}/km`;
       const done = (ch, title, mid, nCd) => ({
         title, totalKm: ch.totalKm, totalMin: ch.totalMin,
         steps: [wuLine(ch.wu)].concat(mid, [cdLine(nCd || 3, ch.cd)], terrainNote)
@@ -5473,7 +5475,7 @@
         const ch = choose(cands); c.wu = saved.wu; c.cd = saved.cd;
         const pl = ch.cand.pl, D = ch.cand.D, body = D - 1;
         const steps = pl.st.map(([f, p, lab], i) => `${i + 1}. ${lab}: ${Number((body * f).toFixed(1))} km @ ${lab === "Easy" ? easyStr : PR(p)}/km`);
-        steps.push(`${pl.st.length + 1}. Cool-down: 1.0 km @ ${easyStr}/km`);
+        steps.push(`${pl.st.length + 1}. Cool-down: 1.0 km @ ${formatPace(PM.R)}/km`);
         return { title: `Progression Run (${pl.name}, ${D} km)`, totalKm: D, totalMin: Math.round(ch.r.workMin), steps: steps.concat([`· Start relaxed and let each stage come naturally. The last stage should feel hard but controlled.`], terrainNote) };
       }
 
@@ -5616,6 +5618,7 @@
       const _qScale = ({ controlled: 1.015, standard: 1, hard: 0.985 }[opts.feel] || 1) * ({ flat: 1, rolling: 1.02, hilly: 1.04 }[opts.terrain] || 1);
       ["r400", "r600", "r800", "I", "mile", "mile2", "k2", "cv", "T", "over", "under", "r3k", "r5k", "ladder1200", "cut1", "cut2", "cut3", "cut4"].forEach(k => { PM[k] = PM[k] * _qScale; });
       const easyPaceStr = formatPace(easyPaceSec);
+      const recStr = formatPace(PM.R);   // recovery pace: 60% of VDOT
       const threshPace = formatPace(PM.T);
       const fastPace = formatPace(PM.r5k);
       const cut1 = formatPace(PM.cut1);
@@ -5730,7 +5733,7 @@
           `2. Main: ${chosen.reps} × ${repDist} @ ${paceLabel}/km`,
           `   Recovery: ${recLabel}`,
           `   Quality work: ${workKm} km`,
-          `3. Cool-down: ${sessCd} km @ ${easyPaceStr}/km`
+          `3. Cool-down: ${sessCd} km @ ${recStr}/km`
         ];
 
       } else if (type === "medium") {
@@ -5782,7 +5785,7 @@
           `2. Main: ${chosen.reps} × ${chosen.dist === 1.6 ? "1.6 km (1 Mile)" : "1,000m"} @ ${chosen.dist === 1 ? PR(PM.I) : PR(PM.mile)}/km`,
           `   Recovery: 2 min walk or rest after each`,
           `   Quality work: ${workKm} km`,
-          `3. Cool-down: ${sessCd} km @ ${easyPaceStr}/km`
+          `3. Cool-down: ${sessCd} km @ ${recStr}/km`
         ];
 
       } else if (type === "tempo") {
@@ -5841,9 +5844,9 @@
           steps = [
             `1. Warm-up: ${sessWu} km @ ${easyPaceStr}/km + strides`,
             `2. Main: ${reps} × ${pieceLabel} km @ Threshold Pace (${threshPace}/km)`,
-            `   Recovery: ${recMinEach} min easy jog @ ${easyPaceStr}/km between reps`,
+            `   Recovery: ${recMinEach} min easy jog @ ${recStr}/km between reps`,
             `   Quality work: ${workKm} km`,
-            `3. Cool-down: ${sessCd} km @ ${easyPaceStr}/km`
+            `3. Cool-down: ${sessCd} km @ ${recStr}/km`
           ];
         } else {
           const workMin = paceToMin(tempoKm, PM.T);
@@ -5878,7 +5881,7 @@
           steps = [
             `1. Warm-up: ${sessWu} km @ ${easyPaceStr}/km`,
             `2. Main: ${tempoKm} km continuous @ Threshold Pace (${threshPace}/km)`,
-            `3. Cool-down: ${sessCd} km @ ${easyPaceStr}/km`
+            `3. Cool-down: ${sessCd} km @ ${recStr}/km`
           ];
         }
 
@@ -5918,7 +5921,7 @@
             `6. Fast Block: 3.2 km @ ${cut3}/km`,
             `7. Float: 1.6 km @ ${floatP}/km`,
             `8. Fast Finish: 1.0 km @ ${cut4}/km`,
-            `9. Cool-down: ${fixedCdKm} km easy @ ${easyPaceStr}/km`,
+            `9. Cool-down: ${fixedCdKm} km easy @ ${recStr}/km`,
             `Fueling: practice race gels every 20–25 min`
           ];
         } else {
@@ -5941,7 +5944,7 @@
           steps = [
             `1. Easy Start / Warm-up: ${lrWu} km @ ${easyPaceStr}/km`,
             `2. Main Block: ${surges} × [3 min hard @ ${fastPace}/km / 2 min float @ ${easyPaceStr}/km] (~${fartlekWorkKm} km)`,
-            `3. Cool-down: ${lrCd} km @ ${easyPaceStr}/km`,
+            `3. Cool-down: ${lrCd} km @ ${recStr}/km`,
             `4. Finish: 4 × 20s strides`
           ];
         }
@@ -8827,7 +8830,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.14";
+    const APP_VERSION = "4.15";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
