@@ -8082,7 +8082,7 @@
         const av = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.5" stroke="#64748b" class="stroke-slate-500"/><text x="${W_ - MR}" y="${(f.Y(o.avg) - 3).toFixed(1)}" text-anchor="end" fill="#64748b" class="fill-slate-500" font-size="9">${esc(o.avgLabel)}</text>` : "";
         return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${f.grid}${xl}${bars}${av}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a bar for details${o.hint ? " · " + o.hint : ""}</div></div>`;
       }
-      const card = (title, sub, body, why) => `<section class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4"><h3 class="font-bold">${title}</h3><p class="text-xs text-gray-500 mt-0.5 mb-2">${sub}</p>${body}${why ? `<div class="mt-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3"><div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">What's going on</div><p class="text-sm leading-relaxed">${esc(why)}</p></div>` : ""}</section>`;
+      const card = (title, sub, body, why, head) => `<section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 sm:p-5"><div class="flex items-baseline justify-between gap-3"><h3 class="font-semibold">${title}</h3>${head ? `<div class="text-right whitespace-nowrap"><span class="text-lg font-bold">${head[0]}</span>${head[1] ? `<span class="block text-[11px] text-gray-500 -mt-0.5">${head[1]}</span>` : ""}</div>` : ""}</div>${sub ? `<p class="text-xs text-gray-500 mt-0.5 mb-3">${sub}</p>` : '<div class="mb-3"></div>'}${body}${why ? `<p class="mt-3 border-l-2 border-brand-400 pl-3 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">${esc(why)}</p>` : ""}</section>`;
       const tile = (v, l, d, goodUp) => { const cls = d == null || Math.abs(d) < 0.5 ? "text-gray-500" : (goodUp == null ? "text-gray-500" : (d > 0) === goodUp ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400"); return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900 px-3 py-2.5"><div class="text-xl font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div>${d == null ? "" : `<div class="text-[11px] font-semibold ${cls}">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(Math.round(d))}% vs previous 4 weeks</div>`}</div>`; };
       const pct = (a, b) => (a != null && b ? (a - b) / b * 100 : null);
 
@@ -8128,11 +8128,11 @@
         if (R) {
           why = `7-night averages: ` + [R.sleep7 != null ? `sleep ${R.sleep7.toFixed(1)} h` : null, R.hrv7 != null ? `HRV ${Math.round(R.hrv7)} ms` : null, R.rhr7 != null ? `resting HR ${Math.round(R.rhr7)} bpm` : null].filter(Boolean).join(", ") + ". " + (R.flags.length ? `Signs of strain: ${R.flags.join("; ")}.` + (R.flags.length >= 2 ? " Consider an easier day or two." : "") : "No signs of strain.");
         }
-        const mt = loadW().metrics || {}, tiles = [mt.vo2max ? ["VO2max", mt.vo2max, "Garmin estimate"] : null, mt.race5k ? ["5K", fmtHMS(mt.race5k), "Garmin predicts"] : null, mt.race10k ? ["10K", fmtHMS(mt.race10k), "Garmin predicts"] : null, mt.racehalf ? ["Half", fmtHMS(mt.racehalf), "Garmin predicts"] : null, mt.racemarathon ? ["Marathon", fmtHMS(mt.racemarathon), "Garmin predicts"] : null].filter(Boolean);
+        const mt = loadW().metrics || {}, tiles = [mt.vo2max ? ["VO2max", mt.vo2max, "Garmin estimate"] : null].filter(Boolean);
         const lastRd = D.filter(d => d.readiness != null).slice(-1)[0];
         const tl = `<div class="grid grid-cols-2 gap-2 mt-3">${tiles.map(t => `<div class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="text-lg font-bold leading-tight">${t[1]}</div><div class="text-[11px] text-gray-500">${t[0]} · ${t[2]}</div></div>`).join("")}${lastRd ? `<div class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="text-lg font-bold leading-tight">${lastRd.readiness}</div><div class="text-[11px] text-gray-500">Training readiness · ${fmtDate(lastRd.t)}</div></div>` : ""}</div>`;
         const sub = h => `<div class="text-xs font-semibold text-gray-500 mt-4 mb-1">${h}</div>`;
-        return card("Recovery and readiness", "Sleep, HRV and resting heart rate from your watch", (bars.length >= 2 ? sub("Sleep per night (hours)") + barChart({ bars, avg: mean(bars.map(b => b.y)), avgLabel: "average", fmt: v => Math.round(v), label: "Sleep per night" }) : "") + (hvPts.length >= 3 ? sub("Overnight HRV (ms)") + lineChart({ pts: hvPts, fmt: v => v.toFixed(0), ref: base ? { v: base, label: "your normal" } : null, label: "HRV" }) : "") + (rhPts.length >= 3 ? sub("Resting heart rate (bpm)") + lineChart({ pts: rhPts, fmt: v => v.toFixed(0), label: "Resting heart rate" }) : "") + (tiles.length || lastRd ? sub("Garmin's own estimates") + tl : ""), why);
+        return card("Recovery and readiness", "Sleep, HRV and resting heart rate from your watch", (bars.length >= 2 ? sub("Sleep per night (hours)") + barChart({ bars, avg: mean(bars.map(b => b.y)), avgLabel: "average", fmt: v => Math.round(v), label: "Sleep per night" }) : "") + (hvPts.length >= 3 ? sub("Overnight HRV (ms)") + lineChart({ pts: hvPts, fmt: v => v.toFixed(0), ref: base ? { v: base, label: "your normal" } : null, label: "HRV" }) : "") + (rhPts.length >= 3 ? sub("Resting heart rate (bpm)") + lineChart({ pts: rhPts, fmt: v => v.toFixed(0), label: "Resting heart rate" }) : "") + (tiles.length || lastRd ? sub("From your watch") + tl : ""), why, R && R.sleep7 != null ? [R.sleep7.toFixed(1) + " h", "avg sleep, 7 nights"] : null);
       }
       const fmtHMS = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
       // ---- Heart-rate profile and zones ----
@@ -8152,7 +8152,7 @@
         const hp = loadHr(), est = estMax(log), wr = wDays().filter(d => d.rhr != null && d.t > Date.now() / 1000 - 14 * DAY).map(d => d.rhr).sort((a, b) => a - b), wrest = wr.length >= 5 ? wr[Math.floor(wr.length / 2)] : null, max = hp.max || est, rest = hp.rest || wrest || null, conn = window.MatRobGarmin && window.MatRobGarmin.connected();
         const inp = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" min="30" max="230" value="${v || ""}" placeholder="${ph}" class="w-24 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm">`;
         let body = `<div class="flex flex-wrap items-end gap-3"><label class="text-xs text-gray-500">Max HR (bpm)<br>${inp("hrMax", hp.max, est ? "est. " + est : "e.g. 190")}</label><label class="text-xs text-gray-500">Resting HR (bpm)<br>${inp("hrRest", hp.rest, "e.g. 50")}</label>${conn ? `<button type="button" id="hrGarmin" class="rounded-xl border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm font-semibold">Get resting HR from Garmin</button>` : ""}</div><p id="hrStatus" class="text-xs text-gray-500 mt-2">${max ? `Using max ${max} bpm${hp.max ? "" : " (estimated from the second-highest peak in your last 6 months of runs)"}${rest ? ` and resting ${rest} bpm${hp.rest ? "" : " (median of your last 2 weeks from Garmin)"}, so zones use heart-rate reserve.` : ". Add a resting heart rate for more accurate zones."}` : "Enter your max heart rate, or sync a few months of runs and it will be estimated."} An estimate from runs can read low unless you've run a hard finish, so overwrite it if you know your true max.</p>`;
-        let why = "Most of your running should be in Zones 1–2.";
+        let why = "Most of your running should be in Zones 1–2.", zhead = null;
         if (max) {
           const Z = zonesOf(max, rest);
           body += `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Zone</th><th class="pr-2 font-medium">Effort</th><th class="font-medium">Heart rate</th></tr></thead><tbody>${Z.map(z => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2 font-semibold">Z${z.z}</td><td class="pr-2">${z.n}</td><td>${z.lo}–${z.hi} bpm</td></tr>`).join("")}</tbody></table></div>`;
@@ -8162,21 +8162,21 @@
           if (tot > 1800) {
             const share = i => cur[i] / tot * 100, cols = ["#94a3b8", "#60a5fa", "#4ade80", "#fbbf24", "#f87171"];
             body += `<div class="mt-4 text-xs font-semibold text-gray-500">Time in zones, last 4 weeks (${(tot / 3600).toFixed(1)} h)</div><div class="flex h-6 rounded-lg overflow-hidden mt-1" role="img" aria-label="Time in heart-rate zones">${cur.map((v, i) => v ? `<div style="width:${share(i).toFixed(1)}%;background:${cols[i]}" title="Z${i + 1}: ${Math.round(share(i))}%"></div>` : "").join("")}</div><div class="flex justify-between text-[11px] mt-1">${cur.map((v, i) => `<span><span style="color:${cols[i]}">■</span> Z${i + 1} ${Math.round(share(i))}%</span>`).join("")}</div>`;
-            const easyS = share(0) + share(1), hard = share(3) + share(4), chg = tp > 1800 ? (hard - (prev[3] + prev[4]) / tp * 100) : null;
+            const easyS = share(0) + share(1), hard = share(3) + share(4); zhead = [Math.round(easyS) + "%", "in Zones 1–2"]; const chg = tp > 1800 ? (hard - (prev[3] + prev[4]) / tp * 100) : null;
             why = `${Math.round(easyS)}% of your time was in Zones 1–2 and ${Math.round(hard)}% in Zones 4–5. ` + (easyS < 65 ? "That's a lot of moderate-to-hard running." : easyS > 90 ? "Very easy-heavy: fine for a base phase." : "A healthy spread.") + (chg != null && Math.abs(chg) >= 5 ? ` Hard time ${chg > 0 ? "rose" : "fell"} ${Math.abs(Math.round(chg))} points on the 4 weeks before.` : "");
           } else why = "Time in zones needs at least half an hour of heart-rate data in the last 4 weeks.";
           if (missing) why += ` ${missing} recent run${missing > 1 ? "s" : ""} need a 6-month sync to add zone data.`;
         }
-        return card("Heart-rate zones", "Set from your own max and resting heart rate", body, why);
+        return card("Heart-rate zones", "Set from your own max and resting heart rate", body, why, zhead);
       }
       function page() {
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
         HEAT = heatFit(log);
         const last = +(localStorage.getItem("mrLastSync") || 0), ago = last ? Math.max(1, Math.round((Date.now() - last) / 60000)) : null;
         const agoTxt = ago == null ? "Not synced yet" : ago < 60 ? `Synced ${ago} min ago` : ago < 1440 ? `Synced ${Math.round(ago / 60)} h ago` : `Synced ${Math.round(ago / 1440)} d ago`;
-        const head = `<div class="flex items-end justify-between gap-3 mb-4"><div><h2 class="text-2xl font-bold">My fitness</h2><p class="text-sm text-gray-500">Your runs, analysed: load, efficiency and pace accuracy over time</p></div></div>`;
-        const syncBar = conn ? `<section class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><div class="flex gap-2"><button type="button" id="fitSync" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold px-4 py-2.5 text-sm">Sync new runs</button><label class="sr-only" for="fitRange">How far back to sync</label><select id="fitRange" class="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 text-sm"><option value="10">Last 10 days</option><option value="56">8 weeks</option><option value="84">12 weeks</option><option value="182">6 months</option></select></div><p id="fitStatus" class="text-xs text-gray-500 mt-2">${agoTxt} · ${log.length} run${log.length === 1 ? "" : "s"} analysed. New runs are fetched automatically when you open this tab. Sync your watch in the Garmin Connect app first.</p></section>`
-          : `<section class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><p class="text-sm">Connect Garmin once under <b>Watch setup</b> to bring runs in automatically. You can also analyse a run from My plans or Single workout.</p></section>`;
+        const head = `<div class="mb-3"><div><h2 class="text-2xl font-bold">My fitness</h2><p class="text-sm text-gray-500">Trends from your analysed runs</p></div></div>`;
+        const syncBar = conn ? `<div class="flex items-center gap-2 mb-4"><p id="fitStatus" class="flex-1 min-w-0 text-xs text-gray-500">${agoTxt} · ${log.length} run${log.length === 1 ? "" : "s"}</p><label class="sr-only" for="fitRange">How far back to sync</label><select id="fitRange" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1.5 text-xs"><option value="10">Last 10 days</option><option value="56">8 weeks</option><option value="84">12 weeks</option><option value="182">6 months</option></select><button type="button" id="fitSync" class="rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-semibold px-3 py-1.5 text-xs">Sync</button></div>`
+          : `<p class="text-sm text-gray-500 mb-4">Connect Garmin under <b>Watch setup</b> to bring runs in automatically, or analyse a run from My plans.</p>`;
         if (log.length < 3) return head + syncBar + card("Not enough runs yet", "Charts appear as runs are analysed", `<p class="text-sm">${conn ? "Tap <b>Sync new runs</b> and choose 8 weeks or longer to bring in your history." : "Analyse a few runs and this page fills in."} You need about 4 weeks and 8 runs for the explanations to be meaningful.</p>`);
         const now = Date.now() / 1000, span = (log[log.length - 1].id - log[0].id) / DAY, ready = span >= 28 && log.length >= 8;
         const cw = stats(log, now - 28 * DAY, now + 1), pw = stats(log, now - 56 * DAY, now - 28 * DAY);
@@ -8215,21 +8215,38 @@
         let drWhy = "Drift is how much pace-to-heart-rate slips in the second half. Under 5% is good.";
         if (drPts.length >= 4) { const l5 = drPts.slice(-5), hi = l5.filter(p => p.y > 5).length; drWhy = `Last ${l5.length} runs drifted ${mean(l5.map(p => p.y)).toFixed(1)}% on average (${hi} over 5%). ` + (hi >= 3 ? "Often heat, fuel or starting too fast." : "Your aerobic base looks solid."); }
         // Recent runs
-        const rr = log.slice(-8).reverse().map(e => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1.5 pr-2 whitespace-nowrap">${fmtDate(e.id)}</td><td class="pr-2 truncate max-w-[7rem]">${esc(e.title || "Run")}</td><td class="pr-2 whitespace-nowrap">${(e.dist / 1000).toFixed(1)} km</td><td class="pr-2 whitespace-nowrap">${fp(e.pace)}</td><td class="pr-2">${e.hr || "–"}</td><td>${e.load != null ? e.load : "–"}</td></tr>`).join("");
+        const rr = log.slice(-5).reverse().map(e => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1.5 pr-2 whitespace-nowrap">${fmtDate(e.id)}</td><td class="pr-2 truncate max-w-[7rem]">${esc(e.title || "Run")}</td><td class="pr-2 whitespace-nowrap">${(e.dist / 1000).toFixed(1)} km</td><td class="pr-2 whitespace-nowrap">${fp(e.pace)}</td><td class="pr-2">${e.hr || "–"}</td><td>${e.load != null ? e.load : "–"}</td></tr>`).join("");
         const runs = `<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="pb-1 pr-2 font-medium">Date</th><th class="pr-2 font-medium">Run</th><th class="pr-2 font-medium">Dist</th><th class="pr-2 font-medium">Pace</th><th class="pr-2 font-medium">HR</th><th class="font-medium">Load</th></tr></thead><tbody>${rr}</tbody></table></div>`;
         const fp1 = v => v.toFixed(2), grid = "grid gap-4 lg:grid-cols-2";
-        return head + syncBar + tiles + `<div class="space-y-4">${fit}${sums}<div class="${grid}">`
-          + card("Weekly training load", "Each bar is a week, Monday to Sunday (pale bar = this week so far). Dashed line = average of full weeks", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy)
-          + card("Weekly distance", "Kilometres run in each week, Monday to Sunday", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
-          + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
-          + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
-          + recoveryCard()
-          + zoneCard(log)
-          + card("Heat and heart rate", "Each dot is a steady run: air temperature at the run against efficiency. The line is your own heat effect. Weather comes from Open-Meteo, which is sent only the run date and a location rounded to about 1 km", heatBody, heatWhy)
-          + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
-          + card("Recent runs", "Load = effort points. An hour at threshold pace is 100", runs, "")
-          + `</div><p class="text-[11px] text-gray-500">These explanations use what the watch sees: pace, heart rate, heat, hills and load. Sleep, stress and illness aren't visible, so treat causes as likely, not certain. Runs only; gym work isn't included.</p></div>`;
+        const lastQ = qBars.slice(-4), effLast = effPts.slice(-4), drLast = drPts.slice(-5);
+        const H = {
+          load: lastW ? [Math.round(lastW.load) + " pts", "last week"] : null,
+          dist: done.length ? [kmAvg.toFixed(0) + " km", "per week"] : null,
+          eff: effLast.length ? [mean(effLast.map(p => p.y)).toFixed(2), "m per beat"] : null,
+          q: lastQ.length ? [Math.round(mean(lastQ.map(p => p.y))) + "%", "reps on target"] : null,
+          heat: HEAT ? [HEAT.pctPerC.toFixed(1) + "%", "per °C"] : null,
+          drift: drLast.length ? [mean(drLast.map(p => p.y)).toFixed(1) + "%", "avg drift"] : null
+        };
+        const tabs = [["overview", "Overview"], ["training", "Training"], ["fitness", "Fitness"], ["recovery", "Recovery"]];
+        if (!tabs.some(t => t[0] === fitTab)) fitTab = "overview";
+        const strip = `<div class="flex gap-1.5 mb-4 overflow-x-auto" role="tablist">${tabs.map(t => `<button type="button" role="tab" data-fittab="${t[0]}" aria-selected="${t[0] === fitTab}" class="px-3.5 py-1.5 rounded-full text-sm font-medium whitespace-nowrap ${t[0] === fitTab ? "bg-brand-600 text-white" : "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300"}">${t[1]}</button>`).join("")}</div>`;
+        const two = "grid gap-4 lg:grid-cols-2";
+        const rcard = card("Recent runs", "", runs, "");
+        let bodyHtml;
+        if (fitTab === "training") bodyHtml = `<div class="${two}">`
+          + card("Weekly training load", "Mon to Sun · pale bar = this week so far", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy, H.load)
+          + card("Weekly distance", "Kilometres per week, Mon to Sun", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy, H.dist)
+          + zoneCard(log) + `</div>`;
+        else if (fitTab === "fitness") bodyHtml = `<div class="${two}">`
+          + card("Easy-run efficiency", "Metres per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy, H.eff)
+          + card("Pace accuracy", "Share of reps on target, per quality session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy, H.q)
+          + card("Heat and heart rate", "Air temperature at the run vs efficiency · weather from Open-Meteo (date and ~1 km location only)", heatBody, heatWhy, H.heat)
+          + card("Heart-rate drift", "Second half vs first half of steady runs · orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy, H.drift) + `</div>`;
+        else if (fitTab === "recovery") bodyHtml = recoveryCard() || card("Recovery and readiness", "", `<p class="text-sm text-gray-500">No sleep or HRV data yet. Sync from Garmin (choose 6 months once) and it appears here, if your watch records it.</p>`, "");
+        else bodyHtml = tiles + `<div class="space-y-4">${fit}${sums}${rcard}</div>` + `<p class="text-[11px] text-gray-500 mt-4">The app can't see sleep, stress or illness beyond what your watch records, so causes are likely, not certain. Runs only; gym work isn't included.</p>`;
+        return head + syncBar + strip + bodyHtml;
       }
+      let fitTab = (() => { try { return localStorage.getItem("mrFitTab") || "overview"; } catch { return "overview"; } })();
       let syncing = false;
       function render() {
         const root = document.getElementById("fitnessRoot"); if (!root) return;
@@ -8264,6 +8281,7 @@
       document.addEventListener("click", e => {
         const root = document.getElementById("fitnessRoot"); if (!root || !root.contains(e.target)) return;
         if (e.target.closest("#fitSync")) return void runSync(false);
+        const tb = e.target.closest("[data-fittab]"); if (tb) { fitTab = tb.getAttribute("data-fittab"); try { localStorage.setItem("mrFitTab", fitTab); } catch {} render(); return; }
         if (e.target.closest("#hrGarmin")) return void (async () => { const st = document.getElementById("hrStatus"), set = t => { if (st) st.textContent = t; }; try { const r = await window.MatRobGarmin.profile(set); const p = loadHr(); p.rest = r.restingHr; saveHr(p); render(); const s2 = document.getElementById("hrStatus"); if (s2) s2.textContent = `Resting heart rate ${r.restingHr} bpm from Garmin (median of ${r.days} days). ` + s2.textContent; } catch (err) { set(err.message || "Couldn't read resting heart rate."); } })();
         const d = e.target.closest("[data-r]"); if (d) { const r = d.closest(".fit-chart").querySelector(".fit-readout"); r.textContent = d.getAttribute("data-r"); r.className = "fit-readout text-xs font-semibold min-h-[1rem] mt-1"; }
       });
@@ -9326,7 +9344,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.30";
+    const APP_VERSION = "4.31";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
