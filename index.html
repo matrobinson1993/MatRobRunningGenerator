@@ -7857,7 +7857,7 @@
         const good = goodUp == null ? null : (goodUp ? diff > 0 : diff < 0);
         const cls = good == null || Math.abs(diff) < 1e-9 ? "text-gray-500" : good ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400";
         return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div class="flex justify-between items-baseline"><div class="text-xs font-semibold">${title}</div><div class="text-xs font-bold ${cls}">${fmt(last)}</div></div>
-          <svg viewBox="0 0 ${W} ${H}" class="w-full mt-1" role="img" aria-label="${esc(title)} over ${pts.length} runs"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" class="text-brand-500"/>${pts.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.5" class="fill-brand-600"/>`).join("")}</svg>
+          <svg viewBox="0 0 ${W} ${H}" class="w-full mt-1" role="img" aria-label="${esc(title)} over ${pts.length} runs"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" class="text-brand-500"/>${pts.length >= 5 ? `<path d="${pts.map((p, i) => { const w = pts.slice(Math.max(0, i - 2), i + 1); return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(mean(w.map(q => q.y))).toFixed(1); }).join(" ")}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" class="text-gray-400"/>` : ""}${pts.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.5" class="fill-brand-600"/>`).join("")}</svg>
           <div class="text-[10px] text-gray-500 flex justify-between"><span>${new Date(pts[0].x * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span><span>${new Date(pts[pts.length - 1].x * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></div></div>`;
       }
       function weekly(log) {
@@ -7869,23 +7869,25 @@
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
         if (!log.length && !conn) return "";
         const q = log.filter(e => e.kind === "reps" && e.repsN >= 2), easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && !(e.temp >= 25));
-        const sg = suggest(log), toneCls = { up: "border-green-300 bg-green-50 dark:bg-green-900/20", down: "border-orange-300 bg-orange-50 dark:bg-orange-900/20", ok: "border-slate-200 dark:border-slate-700", info: "border-slate-200 dark:border-slate-700" }[sg.tone];
+        const span = log.length ? (log[log.length - 1].id - log[0].id) / DAY : 0, weeks = Math.floor(span / 7), ready = span >= 28 && log.length >= 8;
+        const sg = ready ? suggest(log) : { tone: "info", text: `Trends need about 4 weeks and 8 or more runs before they say anything useful. You have ${log.length} run${log.length === 1 ? "" : "s"} over ${weeks} week${weeks === 1 ? "" : "s"} so far. ${conn ? "Tap Sync below to bring in up to 8 weeks of past runs." : "Connect Garmin to bring in past runs automatically."}` };
+        const toneCls = { up: "border-green-300 bg-green-50 dark:bg-green-900/20", down: "border-orange-300 bg-orange-50 dark:bg-orange-900/20", ok: "border-slate-200 dark:border-slate-700", info: "border-slate-200 dark:border-slate-700" }[sg.tone];
         return `<details id="trendsCard" class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><summary class="cursor-pointer font-bold">Run trends <span class="font-normal text-sm text-gray-500">· ${log.length} run${log.length === 1 ? "" : "s"} analysed</span></summary>
           <div class="mt-3 space-y-3">
             ${conn ? `<div><button type="button" id="trSync" class="w-full rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Sync runs from Garmin</button><p id="trStatus" class="text-xs text-gray-500 mt-1.5">Brings in your last 10 days of runs, matches them to your plan by date and analyses them, so you don't have to upload each one.</p></div>` : `<p class="text-xs text-gray-500">Connect Garmin under Send to Garmin to sync runs automatically. Or analyse runs one at a time.</p>`}
             <div class="rounded-xl border ${toneCls} p-3"><div class="text-xs font-semibold mb-1">Fitness check</div><p class="text-sm">${esc(sg.text)}</p></div>
-            <div class="grid sm:grid-cols-2 gap-3">
+            ${ready ? `<div class="grid sm:grid-cols-2 gap-3">
               ${chart("Reps on target", q.map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100) })), v => v + "%", true)}
               ${chart("Average seconds off target", q.filter(e => e.meanOff != null).map(e => ({ x: e.id, y: Math.round(Math.abs(e.meanOff) * 10) / 10 })), v => v.toFixed(1) + " s", false)}
               ${chart("Easy-run efficiency (metres per heartbeat)", easy.map(e => ({ x: e.id, y: e.ef })), v => v.toFixed(2), true)}
               ${chart("Weekly distance analysed (km)", weekly(log), v => v.toFixed(0) + " km", null)}
-            </div>
-            <p class="text-[11px] text-gray-500">Efficiency is speed divided by heart rate: if it rises over weeks at similar effort, your aerobic fitness is improving. Heat, hills and fatigue move it too, so read the trend, not one run.</p>
+            </div>` : ""}
+            <p class="text-[11px] text-gray-500">Dots are single runs; the dashed line is a 3-run average. Efficiency is speed divided by heart rate: if it rises over weeks at similar effort, your aerobic fitness is improving. Heat, hills and fatigue move it too, so read the trend, not one run.</p>
           </div></details>`;
       }
       async function sync(setStatus) {
         const G = window.MatRobGarmin; if (!G) throw new Error("Garmin isn't connected.");
-        const RR = window.__rr, runs = await G.runs(setStatus), done = RunLog.load();
+        const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, first ? 56 : 10);
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         for (const r of runs) {
@@ -8979,7 +8981,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.19";
+    const APP_VERSION = "4.20";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -9718,10 +9720,10 @@
     // ---------- Fetch finished runs for "Analyse your run" (no file handling on the phone) ----------
     window.MatRobGarmin = {
       connected: () => !!CONN && !isTemplate(CONN),
-      async runs(onStatus) {
+      async runs(onStatus, days) {
         onStatus("Checking your sender is up to date…");
         try { await ensureUpToDate(CONN); } catch (e) { if (e.status === 401) throw e; }
-        const res = await runJob(CONN, { job: "runs-" + Date.now(), mode: "fetch_runs" }, onStatus);
+        const res = await runJob(CONN, { job: "runs-" + Date.now(), mode: days > 10 ? "fetch_runs:" + days : "fetch_runs" }, onStatus);
         if (res.status === "needs_code") throw new Error("Garmin wants a verification code. Open Send to Garmin once to enter it, then try again.");
         if (res.status !== "ok") throw new Error(res.message || "Couldn't get your runs from Garmin.");
         return res.runs || [];
