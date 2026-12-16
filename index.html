@@ -6784,11 +6784,14 @@
       renderRunPlansCore();
       const list = document.getElementById("myPlansList");
       const sh = singlesHtml();
+      const tr = Trends.html();
       if (sh) {
         // saved workouts replace the "no plans" empty state if there are no plans
         if (!loadSavedPlans().length) list.innerHTML = "";
         list.insertAdjacentHTML("beforeend", sh); wireSingles(list);
       }
+      if (tr) list.insertAdjacentHTML("afterbegin", tr);
+      if (tr) Trends.wire(list);
     }
     function renderRunPlansCore() {
       const list = document.getElementById("myPlansList");
@@ -7478,14 +7481,15 @@
           } else {
             const d = defs[lt]; if (!d) throw new Error("Unreadable FIT data.");
             const v = {};
-            if (d.gm === 19 || d.gm === 20 || d.gm === 18) for (const f of d.fields) v[f.n] = rd(p + f.o, f.s, f.t, d.le);
+            if (d.gm === 19 || d.gm === 20) for (const f of d.fields) v[f.n] = rd(p + f.o, f.s, f.t, d.le);
             p += d.size;
             if (d.gm === 20) {
               if (v[253] != null) lastTs = v[253];
-              const sp = v[78] != null ? v[78] / 1000 : v[6] != null ? v[6] / 1000 : null;
-              recs.push({ t: v[253], d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp });
+              const sp = v[73] != null ? v[73] / 1000 : v[6] != null ? v[6] / 1000 : null;
+              const alt = v[78] != null ? v[78] / 5 - 500 : v[2] != null ? v[2] / 5 - 500 : null;
+              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4] });
             } else if (d.gm === 19) {
-              laps.push({ start: v[2], elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
+              laps.push({ start: v[2] != null ? v[2] + 631065600 : null, elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
             }
           }
         }
@@ -7508,7 +7512,7 @@
         }
         for (const t of x.getElementsByTagName("Trackpoint")) {
           const tm = t.getElementsByTagName("Time")[0];
-          recs.push({ t: tm ? Date.parse(tm.textContent) / 1000 : null, d: num(t, "DistanceMeters"), hr: hrOf(t), sp: null });
+          recs.push({ t: tm ? Date.parse(tm.textContent) / 1000 : null, d: num(t, "DistanceMeters"), hr: hrOf(t), sp: null, alt: num(t, "AltitudeMeters"), temp: null, cad: num(t, "Cadence") });
         }
         return finish({ laps, recs, src: "tcx" });
       }
@@ -7517,6 +7521,7 @@
         a.recs = a.recs.filter(r => r.t != null && r.d != null).sort((p, q) => p.t - q.t);
         if (a.recs.length < 20 && !a.laps.length) throw new Error("No running data found in that file. Is it a GPS run?");
         const f = a.recs[0], l = a.recs[a.recs.length - 1];
+        a.start = f ? f.t : null;
         a.dist = l ? l.d - f.d : a.laps.reduce((s, x) => s + x.dist, 0);
         a.time = l ? l.t - f.t : a.laps.reduce((s, x) => s + x.timer, 0);
         if (!(a.dist > 200)) throw new Error("That activity is too short to review.");
@@ -7559,12 +7564,25 @@
 
       // ---------- Slice the activity into the planned steps ----------
       function sliceByDist(recs, d0, d1) { return recs.filter(r => r.d >= d0 && r.d <= d1); }
+      // Energy cost of running on a slope g (Minetti et al. 2002), J/kg/m. Flat = 3.6.
+      const cost = g => { g = Math.max(-0.3, Math.min(0.3, g)); return 155.4 * g ** 5 - 30.4 * g ** 4 - 43.3 * g ** 3 + 46.3 * g ** 2 + 19.5 * g + 3.6; };
+      function gradeOf(rs) {
+        const al = rs.map(r => r.alt).filter(v => v != null);
+        if (al.length < 10) return null;
+        const k = Math.min(5, Math.floor(al.length / 3)), avg = a => mean(a);
+        const rise = avg(al.slice(-k)) - avg(al.slice(0, k));
+        return rise;   // metres, net
+      }
       function metrics(rs) {
         if (rs.length < 2) return null;
         const a = rs[0], b = rs[rs.length - 1], dist = b.d - a.d, time = b.t - a.t;
         if (!(dist > 20) || !(time > 3)) return null;
         const hrs = rs.map(r => r.hr).filter(h => h > 0);
-        return { dist, time, pace: time / dist * 1000, hr: hrs.length ? mean(hrs) : null, max: hrs.length ? Math.max(...hrs) : null };
+        const pace = time / dist * 1000, rise = dist >= 150 ? gradeOf(rs) : null;
+        let grade = null, adj = null;
+        if (rise != null) { grade = rise / dist; adj = pace / Math.max(0.7, 1 + (cost(grade) / 3.6 - 1) * 0.6); }   // damped: real-world grade-adjusted pace models are gentler than raw energy cost
+        const tm = rs.map(r => r.temp).filter(v => v != null);
+        return { dist, time, pace, hr: hrs.length ? mean(hrs) : null, max: hrs.length ? Math.max(...hrs) : null, grade, adj, temp: tm.length ? mean(tm) : null };
       }
       function matchSteps(act, plan) {
         const flat = flatten(plan);
@@ -7574,7 +7592,12 @@
           exact = true;
           flat.forEach((s, i) => {
             const l = act.laps[i]; if (!l || !(l.dist > 20)) { out.push({ s, m: null }); return; }
-            out.push({ s, m: { dist: l.dist, time: l.timer || l.elapsed, pace: (l.timer || l.elapsed) / l.dist * 1000, hr: l.hr, max: l.maxhr || null } });
+            const base = { dist: l.dist, time: l.timer || l.elapsed, pace: (l.timer || l.elapsed) / l.dist * 1000, hr: l.hr, max: l.maxhr || null, grade: null, adj: null, temp: null };
+            if (l.start != null) {   // borrow elevation and temperature from the second-by-second records inside this lap
+              const rs = act.recs.filter(r => r.t >= l.start && r.t <= l.start + (l.elapsed || l.timer));
+              if (rs.length > 5) { const mm = metrics(rs); if (mm) { base.grade = mm.grade; base.adj = mm.adj; base.temp = mm.temp; if (!base.hr) base.hr = mm.hr; if (!base.max) base.max = mm.max; } }
+            }
+            out.push({ s, m: base });
           });
         } else {
           // No laps per step: walk along the recording, ending each step by its own distance or time
@@ -7602,25 +7625,32 @@
         const tgt = s => s.pace || null;
         const TOL = 2;   // within 2 s/km of the target counts as on target
         const offOf = (p, t) => p < t[0] ? p - t[0] : p > t[1] ? p - t[1] : 0;   // seconds outside the target range (0 inside)
+        const hilly = m => m && m.grade != null && Math.abs(m.grade) >= 0.01 && m.adj;
+        const eff = m => hilly(m) ? m.adj : m.pace;   // grade-adjusted pace on slopes of 1% or more
         const overallPace = act.time / act.dist * 1000;
         const hrAll = act.recs.map(r => r.hr).filter(h => h > 0);
         const summary = { dist: act.dist, time: act.time, pace: overallPace, hr: hrAll.length ? Math.round(mean(hrAll)) : null, maxhr: hrAll.length ? Math.max(...hrAll) : null };
+        const tmp = act.recs.map(r => r.temp).filter(v => v != null && v > -20 && v < 60);
+        if (tmp.length > 10) summary.temp = Math.round(mean(tmp));
         const reps = work.length >= 2 && rec.length >= 1;
         const segEval = x => {
           if (!x || !x.m || !x.s.pace) return null;
           const t = x.s.pace[0] === x.s.pace[1] ? [x.s.pace[0] - 10, x.s.pace[1] + 10] : x.s.pace;
-          const off = offOf(x.m.pace, t); return { t, dev: off, ok: Math.abs(off) <= TOL };
+          const off = offOf(eff(x.m), t); return { t, dev: off, ok: Math.abs(off) <= TOL };
         };
         const segRow = (label, x, e) => ({ n: label, plan: x.s.dur.t === "d" ? km(x.s.dur.v) : x.s.dur.t === "t" ? fmtT(x.s.dur.v) : km(x.m.dist), target: fmtP(x.s.pace[0]) + (x.s.pace[0] !== x.s.pace[1] ? "–" + fmtP(x.s.pace[1]) : ""), actual: fmtP(x.m.pace), dev: e.dev, ok: e.ok, hr: x.m.hr ? Math.round(x.m.hr) : null, max: x.m.max || null });
 
         if (reps) {
           const devs = []; let ok = 0, counted = 0;
           work.forEach((x, i) => {
-            const t = tgt(x.s), dev = t ? x.m.pace - (t[0] + t[1]) / 2 : null;
-            const off = t ? offOf(x.m.pace, t) : null, inR = t ? Math.abs(off) <= TOL : null;
+            const t = tgt(x.s), dev = t ? eff(x.m) - (t[0] + t[1]) / 2 : null;
+            const off = t ? offOf(eff(x.m), t) : null, inR = t ? Math.abs(off) <= TOL : null;
             if (t) { counted++; if (inR) ok++; devs.push(dev); }
             rows.push({ n: i + 1, plan: x.s.dur.t === "d" ? (x.s.dur.v >= 1000 ? km(x.s.dur.v) : Math.round(x.s.dur.v) + "m") : fmtT(x.s.dur.v), target: t ? fmtP(t[0]) + (t[0] !== t[1] ? "–" + fmtP(t[1]) : "") : "–", actual: fmtP(x.m.pace), dev: off, ok: inR, hr: x.m.hr ? Math.round(x.m.hr) : null, max: x.m.max || null });
           });
+          work.forEach((x, i) => { const r = rows.find(q => q.n === i + 1); if (r && hilly(x.m)) { r.hill = (x.m.grade > 0 ? "+" : "") + (x.m.grade * 100).toFixed(1) + "% · adj " + fmtP(x.m.adj); r.adjp = x.m.adj; } });
+          const hr_ = rows.filter(r => r.hill);
+          if (hr_.length) lines.push(`Hills: ${hr_.length === 1 ? "rep " + hr_[0].n + " was" : hr_.length + " reps were"} on a slope of 1% or more, so ${hr_.length === 1 ? "it was" : "they were"} judged on grade-adjusted pace (the pace that would cost the same effort on the flat). The adjusted pace is shown under the actual pace.`);
           const wuE = segEval(wu), cdE = segEval(cd), repN = counted, repOk = ok;
           if (wuE) { rows.unshift(segRow("WU", wu, wuE)); counted++; if (wuE.ok) ok++; }
           if (cdE) { rows.push(segRow("CD", cd, cdE)); counted++; if (cdE.ok) ok++; }
@@ -7654,7 +7684,8 @@
           const d0 = act.recs[0].d + (wu && wu.m ? wu.m.dist : 0), mainDist = main ? main.m.dist : act.dist;
           const rs = act.recs.filter(r => r.d >= d0 && r.d <= d0 + mainDist);
           const mid = d0 + mainDist / 2, A = metrics(rs.filter(r => r.d <= mid)), B = metrics(rs.filter(r => r.d >= mid));
-          const mp = main ? main.m.pace : overallPace;
+          const mp = main ? eff(main.m) : overallPace;
+          if (main && hilly(main.m)) lines.push(`Hills: the main block was ${(main.m.grade * 100).toFixed(1)}% on average, so it was judged on grade-adjusted pace (${fmtP(main.m.adj)}/km against ${fmtP(main.m.pace)}/km actual).`);
           if (t) {
             const dev = mp - (t[0] + t[1]) / 2, inR = mp >= t[0] - TOL && mp <= t[1] + TOL;
             summary.onTarget = inR ? "on" : (dev < 0 ? "fast" : "slow");
@@ -7695,7 +7726,13 @@
         const planKm = flatten(plan).reduce((a, s) => a + (s.dur.t === "d" ? s.dur.v : s.dur.t === "t" ? s.dur.v / (s.pace ? (s.pace[0] + s.pace[1]) / 2 : 330) * 1000 : 0), 0);
         if (planKm > 2000) { const df = (act.dist - planKm) / planKm; if (Math.abs(df) > 0.15) lines.push(`Total distance was ${km(act.dist)} against about ${km(planKm)} planned (${df > 0 ? "+" : ""}${Math.round(df * 100)}%).`); }
         if (!m.exact) lines.push("Note: this run wasn't recorded as a structured workout, so the reps were matched by distance. Treat the splits as approximate.");
-        return { summary, lines, rows, exact: m.exact };
+        if (summary.temp != null && summary.temp >= 22) { const al = Math.round((summary.temp - 15) * 0.3 * 10) / 10; lines.push(`Heat: the watch recorded about ${summary.temp}°C. Warm weather typically slows pace by roughly ${al}% for the same effort and lifts heart rate, so a slightly slower run is expected. (Wrist-watch temperature reads a little warm.)`); }
+        // Entry for the trends log
+        const log = { id: act.start ? Math.round(act.start) : null, date: act.start ? new Date(act.start * 1000).toISOString() : (meta && meta.date) || new Date().toISOString(), title: (meta && meta.title) || "Run", kind: reps ? "reps" : "steady", dist: Math.round(act.dist), time: Math.round(act.time), pace: Math.round(overallPace), hr: summary.hr, maxhr: summary.maxhr, temp: summary.temp != null ? summary.temp : null };
+        if (reps) { const w = rows.filter(r => typeof r.n === "number" && r.dev != null); log.repsN = w.length; log.repsOk = w.filter(r => r.ok).length; const sg = work.filter(x => tgt(x.s)).map(x => eff(x.m) - (tgt(x.s)[0] + tgt(x.s)[1]) / 2); if (sg.length) { log.meanOff = Math.round(mean(sg) * 10) / 10; log.repPace = Math.round(mean(work.filter(x => tgt(x.s)).map(x => eff(x.m)))); } }
+        if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
+        if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
+        return { summary, lines, rows, exact: m.exact, log };
       }
 
       // ---------- Modal UI ----------
@@ -7703,7 +7740,7 @@
         const s = a.summary;
         const stat = (v, l) => `<div class="rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div></div>`;
         const bandCls = d => { const x = Math.abs(d == null ? 99 : Math.round(d)); return x <= 2 ? "text-green-600 dark:text-green-400" : x <= 5 ? "text-yellow-600 dark:text-yellow-400" : x <= 10 ? "text-orange-600 dark:text-orange-400" : "text-red-600 dark:text-red-400"; };
-        const tbl = a.rows.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Rep</th><th class="pr-2 font-medium">Plan</th><th class="pr-2 font-medium">Target</th><th class="pr-2 font-medium">Actual</th><th class="pr-2 font-medium">vs target</th><th class="pr-2 font-medium">Avg HR</th><th class="font-medium">Max</th></tr></thead><tbody>${a.rows.map(r => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2">${r.n}</td><td class="pr-2 whitespace-nowrap">${r.plan}</td><td class="pr-2 whitespace-nowrap">${r.target}</td><td class="pr-2 font-semibold">${r.actual}</td><td class="pr-2 font-semibold ${bandCls(r.dev)}">${r.dev == null ? "–" : (Math.round(r.dev) > 0 ? "+" : "") + Math.round(r.dev) + " s"}</td><td class="pr-2">${r.hr || "–"}</td><td>${r.max ? Math.round(r.max) : "–"}</td></tr>`).join("")}</tbody></table><p class="mt-1 text-[10px] text-gray-500">Seconds per km outside the target: <span class="text-green-600 dark:text-green-400 font-semibold">0–2 on target</span> · <span class="text-yellow-600 dark:text-yellow-400 font-semibold">3–5 close</span> · <span class="text-orange-600 dark:text-orange-400 font-semibold">6–10 off</span> · <span class="text-red-600 dark:text-red-400 font-semibold">over 10 well off</span></p></div>` : "";
+        const tbl = a.rows.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Rep</th><th class="pr-2 font-medium">Plan</th><th class="pr-2 font-medium">Target</th><th class="pr-2 font-medium">Actual</th><th class="pr-2 font-medium">vs target</th><th class="pr-2 font-medium">Avg HR</th><th class="font-medium">Max</th></tr></thead><tbody>${a.rows.map(r => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2">${r.n}</td><td class="pr-2 whitespace-nowrap">${r.plan}</td><td class="pr-2 whitespace-nowrap">${r.target}</td><td class="pr-2 font-semibold whitespace-nowrap">${r.actual}${r.hill ? `<span class="block text-[10px] font-normal text-gray-500">${r.hill}</span>` : ""}</td><td class="pr-2 font-semibold ${bandCls(r.dev)}">${r.dev == null ? "–" : (Math.round(r.dev) > 0 ? "+" : "") + Math.round(r.dev) + " s"}</td><td class="pr-2">${r.hr || "–"}</td><td>${r.max ? Math.round(r.max) : "–"}</td></tr>`).join("")}</tbody></table><p class="mt-1 text-[10px] text-gray-500">Seconds per km outside the target: <span class="text-green-600 dark:text-green-400 font-semibold">0–2 on target</span> · <span class="text-yellow-600 dark:text-yellow-400 font-semibold">3–5 close</span> · <span class="text-orange-600 dark:text-orange-400 font-semibold">6–10 off</span> · <span class="text-red-600 dark:text-red-400 font-semibold">over 10 well off</span></p></div>` : "";
         return `${file ? `<div class="text-xs text-gray-500 mb-2">${esc2(file)}</div>` : ""}
           <div class="grid grid-cols-2 gap-2">${stat(km(s.dist), "distance")}${stat(fmtT(s.time), "time")}${stat(fmtP(s.pace) + "/km", "average pace")}${stat(s.hr ? s.hr + (s.maxhr ? " / " + Math.round(s.maxhr) : "") + " bpm" : "–", s.maxhr ? "avg / max heart rate" : "average heart rate")}</div>
           ${tbl}
@@ -7732,6 +7769,7 @@
             const parsed = FITUI.parseDay({ steps: opts.steps, km: opts.km, type: opts.type || "run" });
             const res = analyse(act, parsed.steps, { title: opts.title });
             const store = { at: new Date().toISOString(), file: label, summary: res.summary, lines: res.lines, rows: res.rows };
+            res.log.title = opts.title || res.log.title; RunLog.add(res.log);
             if (opts.onSave) opts.onSave(store);
             body.innerHTML = resultHtml(res, label) + `<div class="mt-4 flex gap-2"><button type="button" id="rrDone" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Done</button></div>` + (opts.onSave ? `<p class="text-xs text-gray-500 mt-2">Saved to this workout.</p>` : "");
             body.querySelector("#rrDone").onclick = close;
@@ -7776,9 +7814,115 @@
         }
         home();
       }
-      return { open, resultHtml, analyse, parseFit, parseTcx, flatten };
+      return { open, resultHtml, analyse, parseFit, parseTcx, flatten, readFile };
     })();
     window.__rr = Object.assign({ parseDay: FITUI.parseDay }, RunReview);
+
+    // ---------- Run log, trends and Sync ----------
+    const RunLog = (() => {
+      const KEY = "mrRunLog";
+      const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+      const save = a => { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-400))); } catch {} };
+      function add(e) {
+        if (!e || !e.id) return;
+        const all = load(), i = all.findIndex(x => Math.abs(x.id - e.id) < 120);
+        if (i >= 0) all[i] = Object.assign({}, all[i], e); else all.push(e);
+        all.sort((p, q) => p.id - q.id); save(all);
+      }
+      return { load, add, save };
+    })();
+
+    const Trends = (() => {
+      const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const fp = p => Math.floor(p / 60) + ":" + String(Math.round(p % 60)).padStart(2, "0");
+      const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+      const DAY = 86400;
+      function suggest(log) {
+        const now = Date.now() / 1000;
+        const q = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null && e.id > now - 42 * DAY && !(e.temp != null && e.temp >= 25)).slice(-6);
+        if (q.length < 3) return { tone: "info", text: `Fitness check needs at least 3 analysed quality sessions from the last 6 weeks (you have ${q.length}).` };
+        const off = mean(q.map(e => e.meanOff)), pace = mean(q.map(e => e.repPace || 300));
+        const ok = q.reduce((a, e) => a + e.repsOk, 0) / q.reduce((a, e) => a + e.repsN, 0);
+        const caveat = " This ignores sessions over 25°C, and hill reps are already adjusted, but check that your recoveries and the day's conditions were normal.";
+        if (off <= -3) { const pc = Math.round(Math.abs(off) / pace * 1000) / 10; return { tone: "up", text: `Across your last ${q.length} quality sessions you ran about ${Math.abs(Math.round(off))} s/km faster than prescribed (${Math.round(ok * 100)}% of reps on target). Your fitness may have improved. Consider updating your race time or fitness input so the plan paces are about ${pc}% quicker.` + caveat }; }
+        if (off >= 4 && ok < 0.6) { const pc = Math.round(off / pace * 1000) / 10; return { tone: "down", text: `Across your last ${q.length} quality sessions you ran about ${Math.round(off)} s/km slower than prescribed (only ${Math.round(ok * 100)}% of reps on target). The paces may be about ${pc}% too hard right now. Consider easing the target, or check sleep, fuel and recoveries.` + caveat }; }
+        return { tone: "ok", text: `Across your last ${q.length} quality sessions you averaged ${Math.abs(off) < 1 ? "right on" : Math.round(Math.abs(off)) + " s/km " + (off < 0 ? "faster than" : "slower than")} target with ${Math.round(ok * 100)}% of reps on target. The plan paces look well matched to you.` };
+      }
+      function chart(title, pts, fmt, goodUp) {
+        if (pts.length < 2) return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div class="text-xs font-semibold">${title}</div><div class="text-[11px] text-gray-500 mt-1">Needs 2 or more runs.</div></div>`;
+        const W = 280, H = 64, P = 6, ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+        const X = i => P + i * (W - 2 * P) / (pts.length - 1), Y = v => H - P - (v - lo) / sp * (H - 2 * P);
+        const d = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.y).toFixed(1)).join(" ");
+        const last = pts[pts.length - 1].y, first = pts[0].y, diff = last - first;
+        const good = goodUp == null ? null : (goodUp ? diff > 0 : diff < 0);
+        const cls = good == null || Math.abs(diff) < 1e-9 ? "text-gray-500" : good ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400";
+        return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div class="flex justify-between items-baseline"><div class="text-xs font-semibold">${title}</div><div class="text-xs font-bold ${cls}">${fmt(last)}</div></div>
+          <svg viewBox="0 0 ${W} ${H}" class="w-full mt-1" role="img" aria-label="${esc(title)} over ${pts.length} runs"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" class="text-brand-500"/>${pts.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.5" class="fill-brand-600"/>`).join("")}</svg>
+          <div class="text-[10px] text-gray-500 flex justify-between"><span>${new Date(pts[0].x * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span><span>${new Date(pts[pts.length - 1].x * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></div></div>`;
+      }
+      function weekly(log) {
+        const wk = {}; log.forEach(e => { const w = Math.floor((e.id / DAY + 3) / 7); wk[w] = (wk[w] || 0) + e.dist / 1000; });
+        const ks = Object.keys(wk).map(Number).sort((a, b) => a - b).slice(-10);
+        return ks.map(k => ({ x: (k * 7 - 3) * DAY, y: wk[k] }));
+      }
+      function html() {
+        const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
+        if (!log.length && !conn) return "";
+        const q = log.filter(e => e.kind === "reps" && e.repsN >= 2), easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && !(e.temp >= 25));
+        const sg = suggest(log), toneCls = { up: "border-green-300 bg-green-50 dark:bg-green-900/20", down: "border-orange-300 bg-orange-50 dark:bg-orange-900/20", ok: "border-slate-200 dark:border-slate-700", info: "border-slate-200 dark:border-slate-700" }[sg.tone];
+        return `<details id="trendsCard" class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><summary class="cursor-pointer font-bold">Run trends <span class="font-normal text-sm text-gray-500">· ${log.length} run${log.length === 1 ? "" : "s"} analysed</span></summary>
+          <div class="mt-3 space-y-3">
+            ${conn ? `<div><button type="button" id="trSync" class="w-full rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Sync runs from Garmin</button><p id="trStatus" class="text-xs text-gray-500 mt-1.5">Brings in your last 10 days of runs, matches them to your plan by date and analyses them, so you don't have to upload each one.</p></div>` : `<p class="text-xs text-gray-500">Connect Garmin under Send to Garmin to sync runs automatically. Or analyse runs one at a time.</p>`}
+            <div class="rounded-xl border ${toneCls} p-3"><div class="text-xs font-semibold mb-1">Fitness check</div><p class="text-sm">${esc(sg.text)}</p></div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              ${chart("Reps on target", q.map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100) })), v => v + "%", true)}
+              ${chart("Average seconds off target", q.filter(e => e.meanOff != null).map(e => ({ x: e.id, y: Math.round(Math.abs(e.meanOff) * 10) / 10 })), v => v.toFixed(1) + " s", false)}
+              ${chart("Easy-run efficiency (metres per heartbeat)", easy.map(e => ({ x: e.id, y: e.ef })), v => v.toFixed(2), true)}
+              ${chart("Weekly distance analysed (km)", weekly(log), v => v.toFixed(0) + " km", null)}
+            </div>
+            <p class="text-[11px] text-gray-500">Efficiency is speed divided by heart rate: if it rises over weeks at similar effort, your aerobic fitness is improving. Heat, hills and fatigue move it too, so read the trend, not one run.</p>
+          </div></details>`;
+      }
+      async function sync(setStatus) {
+        const G = window.MatRobGarmin; if (!G) throw new Error("Garmin isn't connected.");
+        const RR = window.__rr, runs = await G.runs(setStatus), done = RunLog.load();
+        let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
+        const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        for (const r of runs) {
+          if (done.some(e => e.ref === r.file)) continue;
+          setStatus("Analysing " + (r.name || "run") + "…");
+          const f = await G.file(r.file);
+          const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
+          if (RunLog.load().some(e => Math.abs(e.id - act.start) < 120)) { RunLog.add({ id: Math.round(act.start), ref: r.file }); continue; }
+          const day = String(r.start || "").slice(0, 10); let hit = null;
+          if (day) plans.forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => { if (!hit && d.date && d.steps && d.steps.length && !d.review && ymd(new Date(d.date)) === day) hit = d; })));
+          let plan = [];
+          if (hit) { try { plan = RR.parseDay({ steps: hit.steps, km: hit.km, type: hit.type || "run" }).steps; } catch { plan = []; } }
+          const res = RR.analyse(act, plan, { title: hit ? hit.title : (r.name || "Run") });
+          if (!hit) res.lines = res.lines.filter(l => !/wasn't recorded as a structured/.test(l));
+          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run");
+          RunLog.add(res.log); n++;
+          if (hit) { hit.review = { at: new Date().toISOString(), file: (r.name || "Run") + " · " + day, summary: res.summary, lines: res.lines, rows: res.rows }; changed = true; matched++; }
+        }
+        if (changed) persistPlans(plans);
+        return { n, matched };
+      }
+      function wire(root) {
+        const b = root.querySelector("#trSync"); if (!b) return;
+        b.onclick = async () => {
+          const st = root.querySelector("#trStatus"); b.disabled = true;
+          const set = t => { st.textContent = t; };
+          try {
+            const o = await sync(set);
+            const open = root.querySelector("#trendsCard").open;
+            renderRunPlansList(); const nc = document.getElementById("trendsCard"); if (nc) nc.open = true;
+            const st2 = document.getElementById("trStatus"); if (st2) st2.textContent = o.n ? `Analysed ${o.n} new run${o.n === 1 ? "" : "s"} (${o.matched} matched to your plan).` : "No new runs. Sync your watch in the Garmin Connect app, then try again.";
+          } catch (e) { st.textContent = e.message || "Couldn't sync runs."; b.disabled = false; }
+        };
+      }
+      return { html, wire, suggest, sync };
+    })();
+
 
     document.getElementById("themeToggle").addEventListener("click", () => {
       document.documentElement.classList.toggle("dark");
@@ -8835,7 +8979,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.18";
+    const APP_VERSION = "4.19";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
