@@ -7796,7 +7796,7 @@
             const parsed = FITUI.parseDay({ steps: opts.steps, km: opts.km, type: opts.type || "run" });
             const res = analyse(act, parsed.steps, { title: opts.title });
             const store = { at: new Date().toISOString(), file: label, summary: res.summary, lines: res.lines, rows: res.rows };
-            res.log.title = opts.title || res.log.title; RunLog.add(res.log);
+            res.log.title = opts.title || res.log.title; res.log.m = opts.steps && opts.steps.length ? 1 : 0; RunLog.add(res.log);
             const wxLine = (async () => { try { if (act.lat == null) return; const w = await Weather.get(act.lat, act.lon, act.start, act.time); if (!w) return; RunLog.add({ id: res.log.id, wx: w }); return w; } catch { return null; } })();
             if (opts.onSave) opts.onSave(store);
             body.innerHTML = resultHtml(res, label) + `<div class="mt-4 flex gap-2"><button type="button" id="rrDone" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Done</button></div>` + (opts.onSave ? `<p class="text-xs text-gray-500 mt-2">Saved to this workout.</p>` : "");
@@ -7987,22 +7987,27 @@
         const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, range > 10 ? range : first ? 56 : 10);
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        const dayOf = r => String(r.start || "").slice(0, 10);
+        // A plan day on that date with steps; days not yet reviewed are preferred
+        const candidate = day => { let best = null; if (day) plans.forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => { if (d.date && d.steps && d.steps.length && ymd(new Date(d.date)) === day && (!best || (best.review && !d.review))) best = d; }))); return best; };
         for (const r of runs) {
-          if (done.some(e => e.ref === r.file && e.hrh && e.lat !== undefined)) continue;
+          const day = dayOf(r), cand = candidate(day), have = done.find(e => e.ref === r.file);
+          // already complete: has zones data, location, and was checked against the plan (or there is still no plan day to match)
+          if (have && have.hrh && have.lat !== undefined && have.m !== undefined && !(have.m === 0 && cand)) continue;
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
           const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120);
-          if (ex) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) }); continue; }
-          const day = String(r.start || "").slice(0, 10); let hit = null;
-          if (day) plans.forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => { if (!hit && d.date && d.steps && d.steps.length && !d.review && ymd(new Date(d.date)) === day) hit = d; })));
+          if (ex && ex.m !== undefined && !(ex.m === 0 && cand)) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) }); continue; }
+          const hit = cand;
           let plan = [];
           if (hit) { try { plan = RR.parseDay({ steps: hit.steps, km: hit.km, type: hit.type || "run" }).steps; } catch { plan = []; } }
           const res = RR.analyse(act, plan, { title: hit ? hit.title : (r.name || "Run") });
           if (!hit) res.lines = res.lines.filter(l => !/wasn't recorded as a structured/.test(l));
-          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run");
+          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run"); res.log.m = hit ? 1 : 0;
           RunLog.add(res.log); n++;
-          if (hit) { hit.review = { at: new Date().toISOString(), file: (r.name || "Run") + " · " + day, summary: res.summary, lines: res.lines, rows: res.rows }; changed = true; matched++; }
+          if (hit && !hit.review) { hit.review = { at: new Date().toISOString(), file: (r.name || "Run") + " · " + day, summary: res.summary, lines: res.lines, rows: res.rows }; changed = true; matched++; }
+          else if (hit) matched++;
         }
         if (changed) persistPlans(plans);
         return { n, matched };
@@ -9251,7 +9256,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.26";
+    const APP_VERSION = "4.27";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
