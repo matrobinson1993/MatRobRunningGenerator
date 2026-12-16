@@ -7627,6 +7627,13 @@
 
       // ---------- Analysis ----------
       const isWork = s => s.intensity === 0 || s.intensity === 5;
+      // Seconds at each heart rate, in 5 bpm bins (kept in the log so zones can be applied later, whenever they're set)
+      function hrHist(act) {
+        const h = {}, R = act.recs;
+        for (let i = 1; i < R.length; i++) { const dt = R[i].t - R[i - 1].t; if (R[i].hr > 30 && dt > 0 && dt <= 10) { const b = Math.floor(R[i].hr / 5) * 5; h[b] = (h[b] || 0) + dt; } }
+        Object.keys(h).forEach(k => { h[k] = Math.round(h[k]); });
+        return h;
+      }
       function analyse(act, plan, meta) {
         const lines = [], rows = [];
         const m = matchSteps(act, plan);
@@ -7748,6 +7755,7 @@
             i = j; }
           log.load = Math.round(load);
         } catch {}
+        log.hrh = hrHist(act);
         if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
         if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
         return { summary, lines, rows, exact: m.exact, log };
@@ -7832,7 +7840,7 @@
         }
         home();
       }
-      return { open, resultHtml, analyse, parseFit, parseTcx, flatten, readFile };
+      return { open, resultHtml, analyse, parseFit, parseTcx, flatten, readFile, hrHist };
     })();
     window.__rr = Object.assign({ parseDay: FITUI.parseDay }, RunReview);
 
@@ -7944,11 +7952,12 @@
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         for (const r of runs) {
-          if (done.some(e => e.ref === r.file)) continue;
+          if (done.some(e => e.ref === r.file && e.hrh)) continue;
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
-          if (RunLog.load().some(e => Math.abs(e.id - act.start) < 120)) { RunLog.add({ id: Math.round(act.start), ref: r.file }); continue; }
+          const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120);
+          if (ex) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act) }); continue; }
           const day = String(r.start || "").slice(0, 10); let hit = null;
           if (day) plans.forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => { if (!hit && d.date && d.steps && d.steps.length && !d.review && ymd(new Date(d.date)) === day) hit = d; })));
           let plan = [];
@@ -8017,6 +8026,40 @@
         while (out.length && out[0].n === 0) out.shift();
         return out;
       }
+      // ---- Heart-rate profile and zones ----
+      const HRKEY = "mrHrProfile";
+      const loadHr = () => { try { return JSON.parse(localStorage.getItem(HRKEY) || "{}"); } catch { return {}; } };
+      const saveHr = p => { try { localStorage.setItem(HRKEY, JSON.stringify(p)); } catch {} };
+      function estMax(log) {
+        const m = log.filter(e => e.maxhr && e.id > Date.now() / 1000 - 183 * DAY).map(e => e.maxhr).sort((a, b) => b - a);
+        return m.length >= 5 ? m[1] : null;   // second highest: one optical-sensor spike can't set it
+      }
+      function zonesOf(max, rest) {
+        const f = rest ? p => Math.round(rest + p * (max - rest)) : p => Math.round(p * max);
+        const names = ["Recovery", "Easy / aerobic", "Tempo", "Threshold", "Max effort"], cuts = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+        return names.map((n, i) => ({ z: i + 1, n, lo: f(cuts[i]), hi: f(cuts[i + 1]) }));
+      }
+      function zoneCard(log) {
+        const hp = loadHr(), est = estMax(log), max = hp.max || est, rest = hp.rest || null, conn = window.MatRobGarmin && window.MatRobGarmin.connected();
+        const inp = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" min="30" max="230" value="${v || ""}" placeholder="${ph}" class="w-24 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm">`;
+        let body = `<div class="flex flex-wrap items-end gap-3"><label class="text-xs text-gray-500">Max HR (bpm)<br>${inp("hrMax", hp.max, est ? "est. " + est : "e.g. 190")}</label><label class="text-xs text-gray-500">Resting HR (bpm)<br>${inp("hrRest", hp.rest, "e.g. 50")}</label>${conn ? `<button type="button" id="hrGarmin" class="rounded-xl border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm font-semibold">Get resting HR from Garmin</button>` : ""}</div><p id="hrStatus" class="text-xs text-gray-500 mt-2">${max ? `Using max ${max} bpm${hp.max ? "" : " (estimated from the second-highest peak in your last 6 months of runs)"}${rest ? ` and resting ${rest} bpm, so zones use heart-rate reserve.` : ". Add a resting heart rate for more accurate zones."}` : "Enter your max heart rate, or sync a few months of runs and it will be estimated."} An estimate from runs can read low unless you've run a hard finish, so overwrite it if you know your true max.</p>`;
+        let why = "Zones split your heart rate into effort bands. Most of your running should sit in Zones 1 and 2, with a small share in Zones 4 and 5 on quality days.";
+        if (max) {
+          const Z = zonesOf(max, rest);
+          body += `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Zone</th><th class="pr-2 font-medium">Effort</th><th class="font-medium">Heart rate</th></tr></thead><tbody>${Z.map(z => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2 font-semibold">Z${z.z}</td><td class="pr-2">${z.n}</td><td>${z.lo}–${z.hi} bpm</td></tr>`).join("")}</tbody></table></div>`;
+          const now = Date.now() / 1000, win = (a, b) => { const t = [0, 0, 0, 0, 0]; log.filter(e => e.hrh && e.id >= a && e.id < b).forEach(e => Object.keys(e.hrh).forEach(k => { const hr = +k + 2.5; let zi = Z.findIndex((z, i) => hr < z.hi || i === 4); if (hr < Z[0].lo) return; t[zi] += e.hrh[k]; })); return t; };
+          const cur = win(now - 28 * DAY, now + 1), prev = win(now - 56 * DAY, now - 28 * DAY), tot = cur.reduce((a, b) => a + b, 0), tp = prev.reduce((a, b) => a + b, 0);
+          const missing = log.filter(e => !e.hrh && e.id > now - 56 * DAY).length;
+          if (tot > 1800) {
+            const share = i => cur[i] / tot * 100, cols = ["#94a3b8", "#60a5fa", "#4ade80", "#fbbf24", "#f87171"];
+            body += `<div class="mt-4 text-xs font-semibold text-gray-500">Time in zones, last 4 weeks (${(tot / 3600).toFixed(1)} h)</div><div class="flex h-6 rounded-lg overflow-hidden mt-1" role="img" aria-label="Time in heart-rate zones">${cur.map((v, i) => v ? `<div style="width:${share(i).toFixed(1)}%;background:${cols[i]}" title="Z${i + 1}: ${Math.round(share(i))}%"></div>` : "").join("")}</div><div class="flex justify-between text-[11px] mt-1">${cur.map((v, i) => `<span><span style="color:${cols[i]}">■</span> Z${i + 1} ${Math.round(share(i))}%</span>`).join("")}</div>`;
+            const easyS = share(0) + share(1), hard = share(3) + share(4), chg = tp > 1800 ? (hard - (prev[3] + prev[4]) / tp * 100) : null;
+            why = `${Math.round(easyS)}% of your running time was in Zones 1–2 and ${Math.round(hard)}% in Zones 4–5. ` + (easyS < 65 ? "That's a lot of moderate-to-hard time. Many runners get more from easier easy days, with the hard days kept properly hard." : easyS > 90 ? "That's very easy-heavy. Fine in a base phase, but add some quality if you're racing soon." : "That's a healthy spread: mostly easy, with a smaller share of hard running.") + (chg != null && Math.abs(chg) >= 5 ? ` Hard time ${chg > 0 ? "rose" : "fell"} ${Math.abs(Math.round(chg))} points on the 4 weeks before.` : "") + " Heat lifts heart rate, so a hot month can push time into higher zones at the same pace.";
+          } else why = "Time in zones needs heart-rate data from at least half an hour of running in the last 4 weeks.";
+          if (missing) why += ` ${missing} recent run${missing > 1 ? "s" : ""} were analysed before zones existed. Sync with 6 months selected once to fill them in.`;
+        }
+        return card("Heart-rate zones", "Set from your own max and resting heart rate", body, why);
+      }
       function page() {
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
         HEAT = heatFit(log);
@@ -8071,6 +8114,7 @@
           + card("Weekly distance", "Kilometres run in each week, Monday to Sunday", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
           + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
           + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
+          + zoneCard(log)
           + card("Heat and heart rate", "Each dot is a steady run: temperature against efficiency. The line is your own heat effect", heatBody, heatWhy)
           + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
           + card("Recent runs", "Load = effort points. An hour at threshold pace is 100", runs, "")
@@ -8100,9 +8144,15 @@
         const G = window.MatRobGarmin, last = +(localStorage.getItem("mrLastSync") || 0);
         if (G && G.connected() && Date.now() - last > 30 * 60000) runSync(true);
       }
+      document.addEventListener("change", e => {
+        if (e.target.id !== "hrMax" && e.target.id !== "hrRest") return;
+        const p = loadHr(), v = parseInt(e.target.value, 10);
+        p[e.target.id === "hrMax" ? "max" : "rest"] = v >= 30 && v <= 230 ? v : null; saveHr(p); render();
+      });
       document.addEventListener("click", e => {
         const root = document.getElementById("fitnessRoot"); if (!root || !root.contains(e.target)) return;
         if (e.target.closest("#fitSync")) return void runSync(false);
+        if (e.target.closest("#hrGarmin")) return void (async () => { const st = document.getElementById("hrStatus"), set = t => { if (st) st.textContent = t; }; try { const r = await window.MatRobGarmin.profile(set); const p = loadHr(); p.rest = r.restingHr; saveHr(p); render(); const s2 = document.getElementById("hrStatus"); if (s2) s2.textContent = `Resting heart rate ${r.restingHr} bpm from Garmin (median of ${r.days} days). ` + s2.textContent; } catch (err) { set(err.message || "Couldn't read resting heart rate."); } })();
         const d = e.target.closest("[data-r]"); if (d) { const r = d.closest(".fit-chart").querySelector(".fit-readout"); r.textContent = d.getAttribute("data-r"); r.className = "fit-readout text-xs font-semibold min-h-[1rem] mt-1"; }
       });
       return { open, render, suggest, sync };
@@ -9164,7 +9214,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.24";
+    const APP_VERSION = "4.25";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -9910,6 +9960,13 @@
         if (res.status === "needs_code") throw new Error("Garmin wants a verification code. Open Send to Garmin once to enter it, then try again.");
         if (res.status !== "ok") throw new Error(res.message || "Couldn't get your runs from Garmin.");
         return res.runs || [];
+      },
+      async profile(onStatus) {
+        try { await ensureUpToDate(CONN); } catch (e) { if (e.status === 401) throw e; }
+        const res = await runJob(CONN, { job: "profile-" + Date.now(), mode: "fetch_profile" }, onStatus);
+        if (res.status === "needs_code") throw new Error("Garmin wants a verification code. Open Send to Garmin once to enter it, then try again.");
+        if (res.status !== "ok") throw new Error(res.message || "Couldn't read your resting heart rate from Garmin.");
+        return res;
       },
       async file(name) {
         if (!/^\d+\.(fit|tcx)$/.test(name)) throw new Error("Unexpected file name.");
