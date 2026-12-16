@@ -7498,7 +7498,7 @@
               if (v[253] != null) lastTs = v[253];
               const sp = v[73] != null ? v[73] / 1000 : v[6] != null ? v[6] / 1000 : null;
               const alt = v[78] != null ? v[78] / 5 - 500 : v[2] != null ? v[2] / 5 - 500 : null;
-              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4], la: v[0] != null ? v[0] * 180 / 2147483648 : null, lo: v[1] != null ? v[1] * 180 / 2147483648 : null });
+              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4], la: v[0] != null ? v[0] * 180 / 2147483648 : null, lo: v[1] != null ? v[1] * 180 / 2147483648 : null, pw: v[7], vo: v[39] != null ? v[39] / 10 : null, gct: v[41] != null ? v[41] / 10 : null, cf: v[53] != null ? v[53] / 128 : 0 });
             } else if (d.gm === 19) {
               laps.push({ start: v[2] != null ? v[2] + 631065600 : null, elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
             }
@@ -7756,9 +7756,21 @@
             i = j; }
           log.load = Math.round(load);
         } catch {}
+        try {   // running form: cadence, stride, power, ground contact (only where the watch recorded them)
+          const mv = act.recs.filter(r => r.cad > 55 && (r.cad + (r.cf || 0)) * 2 >= 130);
+          if (mv.length > 60) {
+            log.cad = Math.round(mean(mv.map(r => (r.cad + (r.cf || 0)) * 2)));
+            const st = mv.filter(r => r.sp > 1.5); if (st.length > 30) log.stride = Math.round(mean(st.map(r => r.sp * 60 / ((r.cad + (r.cf || 0)) * 2))) * 100) / 100;
+          }
+          const pw = act.recs.filter(r => r.pw > 50).map(r => r.pw); if (pw.length > 60) log.pw = Math.round(mean(pw));
+          const gc = act.recs.filter(r => r.gct > 100 && r.gct < 500).map(r => r.gct); if (gc.length > 60) log.gct = Math.round(mean(gc));
+          const vo = act.recs.filter(r => r.vo > 20 && r.vo < 200).map(r => r.vo); if (vo.length > 60) log.vo = Math.round(mean(vo) * 10) / 10;
+          if (reps && work.length >= 2) { const f = eff(work[0].m), l = eff(work[work.length - 1].m); log.repFade = Math.round((l - f) / f * 1000) / 10; }
+        } catch {}
         log.hrh = hrHist(act); log.lat = act.lat; log.lon = act.lon; log.dur = Math.round(act.time);
         if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
-        if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
+        if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.time > 0 && B.time > 0) log.fade = Math.round((B.pace - A.pace) / A.pace * 1000) / 10;
+          if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
         return { summary, lines, rows, exact: m.exact, log };
       }
 
@@ -7972,6 +7984,7 @@
           if (d <= -15) L.push(`Reps on target dropped from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. ` + (ratio > 1.25 ? "That's likely fatigue from the load increase." : c.temp != null && p.temp != null && c.temp - p.temp >= 4 ? "It was warmer, which makes pace harder to hold." : "If it continues, the paces may be too hard for now."));
           else if (d >= 15) L.push(`Reps on target rose from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. You're handling the sessions better.`);
         }
+        const RC = recov(); if (RC && RC.flags.length >= 1 && (/this week|last week/.test(unit)) && ((c.ef && p.ef && (c.ef - p.ef) / p.ef <= -0.03) || (c.ok != null && p.ok != null && c.ok - p.ok <= -0.15) || (ratio != null && ratio > 1.25))) L.push(`Your watch data fits this: ${RC.flags.join("; ")}.`);
         if (c.drift != null && c.drift >= 5) L.push(`Your easy runs drifted ${c.drift.toFixed(0)}% on average (heart rate rising at the same pace). Under about 5% is normal; higher can mean heat, fatigue or fuelling.`);
         return L;
       }
@@ -8006,6 +8019,7 @@
       async function sync(setStatus, range) {
         const G = window.MatRobGarmin; if (!G) throw new Error("Garmin isn't connected.");
         const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, range > 10 ? range : first ? 56 : 10);
+        try { mergeW(G.lastWellness); } catch (e) {}
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         const dayOf = r => String(r.start || "").slice(0, 10);
@@ -8014,19 +8028,23 @@
         for (const r of runs) {
           const day = dayOf(r), cand = candidate(day), have = done.find(e => e.ref === r.file);
           // already complete: has zones data, location, and was checked against the plan (or there is still no plan day to match)
-          if (have && have.hrh && have.lat !== undefined && have.m !== undefined && !(have.m === 0 && cand)) continue;
+          if (have && have.hrh && have.lat !== undefined && have.m !== undefined && have.fv && !(have.m === 0 && cand)) continue;
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
           const dkey = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
           const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120 || (e.bf && dkey(e.id) === dkey(act.start)));
-          if (ex && ex.m !== undefined && !(ex.m === 0 && cand)) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) }); continue; }
+          if (ex && ex.m !== undefined && !(ex.m === 0 && cand)) {
+            const fx = { id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time), fv: 1 };
+            try { const q = RR.analyse(act, [], {}).log; ["cad", "stride", "pw", "gct", "vo"].forEach(k => { if (q[k] != null) fx[k] = q[k]; }); if (ex.kind === "steady" && q.fade != null) fx.fade = q.fade; } catch {}
+            RunLog.add(fx); continue;
+          }
           const hit = cand;
           let plan = [];
           if (hit) { try { plan = RR.parseDay({ steps: hit.steps, km: hit.km, type: hit.type || "run" }).steps; } catch { plan = []; } }
           const res = RR.analyse(act, plan, { title: hit ? hit.title : (r.name || "Run") });
           if (!hit) res.lines = res.lines.filter(l => !/wasn't recorded as a structured/.test(l));
-          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run"); res.log.m = hit ? 1 : 0;
+          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run"); res.log.m = hit ? 1 : 0; res.log.fv = 1;
           RunLog.add(res.log); n++;
           if (hit && !hit.review) { hit.review = { at: new Date().toISOString(), file: (r.name || "Run") + " · " + day, summary: res.summary, lines: res.lines, rows: res.rows }; changed = true; matched++; }
           else if (hit) matched++;
@@ -8089,6 +8107,60 @@
         while (out.length && out[0].n === 0) out.shift();
         return out;
       }
+      // ---------- Watch wellness data: sleep, HRV, resting HR, readiness (from Garmin, stored on this phone) ----------
+      const WKEY = "mrWellness";
+      const loadW = () => { try { return JSON.parse(localStorage.getItem(WKEY) || "{}"); } catch { return {}; } };
+      function mergeW(w) {
+        if (!w || (!w.days && !w.metrics)) return;
+        const s = loadW(); s.days = s.days || {};
+        Object.keys(w.days || {}).forEach(d => { s.days[d] = Object.assign(s.days[d] || {}, w.days[d]); });
+        const keep = Object.keys(s.days).sort().slice(-400), o = {}; keep.forEach(k => { o[k] = s.days[k]; }); s.days = o;
+        s.metrics = Object.assign(s.metrics || {}, w.metrics || {}); s.at = Date.now(); s.notes = w.notes || [];
+        try { localStorage.setItem(WKEY, JSON.stringify(s)); } catch {}
+      }
+      const wDays = () => Object.entries(loadW().days || {}).sort().map(([d, r]) => Object.assign({ date: d, t: Date.parse(d + "T12:00:00") / 1000 }, r));
+      function recov() {
+        const D = wDays(), now = Date.now() / 1000, last7 = D.filter(d => d.t > now - 7 * DAY), last28 = D.filter(d => d.t > now - 28 * DAY);
+        if (last7.length < 3) return null;
+        const avg = (a, k) => { const v = a.map(d => d[k]).filter(x => x != null); return v.length ? mean(v) : null; };
+        const flags = [], R = { sleep7: avg(last7, "sleepH"), sleep28: avg(last28, "sleepH"), rhr7: avg(last7, "rhr"), rhr28: avg(last28, "rhr"), hrv7: avg(last7, "hrv"), n: last7.length };
+        const lowHrv = last7.filter(d => d.hrv != null && d.hrvLow != null && d.hrv < d.hrvLow).length;
+        if (lowHrv >= 3) flags.push(`HRV was below your normal range on ${lowHrv} of the last ${last7.length} nights`);
+        if (R.sleep7 != null && R.sleep7 < 6.5) flags.push(`sleep averaged ${R.sleep7.toFixed(1)} h`);
+        if (R.rhr7 != null && R.rhr28 != null && R.rhr7 - R.rhr28 >= 3) flags.push(`resting heart rate is ${Math.round(R.rhr7 - R.rhr28)} bpm above your 4-week normal`);
+        const rd = last7.filter(d => d.readiness != null); if (rd.length && rd[rd.length - 1].readiness < 35) flags.push(`Garmin training readiness is low (${rd[rd.length - 1].readiness})`);
+        R.flags = flags; R.lowHrv = lowHrv; return R;
+      }
+      function recoveryCard() {
+        const D = wDays(); if (D.length < 3) return "";
+        const sl = D.filter(d => d.sleepH != null).slice(-21), hv = D.filter(d => d.hrv != null).slice(-42), rh = D.filter(d => d.rhr != null).slice(-42), R = recov();
+        const bars = sl.map(d => ({ x: d.t, y: Math.round(d.sleepH * 10) / 10, t: `${fmtDate(d.t, { weekday: "short", day: "numeric", month: "short" })} · ${d.sleepH.toFixed(1)} h${d.sleepScore != null ? " · score " + d.sleepScore : ""}${d.deepH ? " · deep " + d.deepH.toFixed(1) + " h" : ""}` }));
+        const base = hv.length ? mean(hv.map(d => d.hrvLow != null && d.hrvHigh != null ? (d.hrvLow + d.hrvHigh) / 2 : null).filter(x => x != null) || [0]) : 0;
+        const hvPts = hv.map(d => ({ x: d.t, y: d.hrv, t: `${fmtDate(d.t)} · HRV ${d.hrv} ms${d.hrvStatus ? " · " + d.hrvStatus : ""}` })), rhPts = rh.map(d => ({ x: d.t, y: d.rhr, t: `${fmtDate(d.t)} · resting ${d.rhr} bpm` }));
+        let why = "Sleep, heart-rate variability (HRV) and resting heart rate show how well you're absorbing training. Sleep and HRV falling, or resting heart rate rising, together mean more strain.";
+        if (R) {
+          why = (R.sleep7 != null ? `Over the last 7 nights you averaged ${R.sleep7.toFixed(1)} h of sleep${R.sleep28 != null ? ` (${R.sleep28.toFixed(1)} h over 4 weeks)` : ""}. ` : "") + (R.hrv7 != null ? `Average overnight HRV was ${Math.round(R.hrv7)} ms. ` : "") + (R.rhr7 != null ? `Resting heart rate averaged ${Math.round(R.rhr7)} bpm${R.rhr28 != null ? ` (${Math.round(R.rhr28)} over 4 weeks)` : ""}. ` : "") + (R.flags.length ? `Signs of strain: ${R.flags.join("; ")}. ${R.flags.length >= 2 ? "With more than one sign together, consider an easier day or two." : "One sign alone is worth watching, not acting on."}` : "Nothing here points to unusual strain, so you look well recovered.");
+        }
+        const mt = loadW().metrics || {}, tiles = [mt.vo2max ? ["VO2max", mt.vo2max, "Garmin estimate"] : null, mt.race5k ? ["5K", fmtHMS(mt.race5k), "Garmin predicts"] : null, mt.race10k ? ["10K", fmtHMS(mt.race10k), "Garmin predicts"] : null, mt.racehalf ? ["Half", fmtHMS(mt.racehalf), "Garmin predicts"] : null, mt.racemarathon ? ["Marathon", fmtHMS(mt.racemarathon), "Garmin predicts"] : null].filter(Boolean);
+        const lastRd = D.filter(d => d.readiness != null).slice(-1)[0];
+        const tl = `<div class="grid grid-cols-2 gap-2 mt-3">${tiles.map(t => `<div class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="text-lg font-bold leading-tight">${t[1]}</div><div class="text-[11px] text-gray-500">${t[0]} · ${t[2]}</div></div>`).join("")}${lastRd ? `<div class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2"><div class="text-lg font-bold leading-tight">${lastRd.readiness}</div><div class="text-[11px] text-gray-500">Training readiness · ${fmtDate(lastRd.t)}</div></div>` : ""}</div>`;
+        const sub = h => `<div class="text-xs font-semibold text-gray-500 mt-4 mb-1">${h}</div>`;
+        return card("Recovery and readiness", "Sleep, HRV and resting heart rate from your watch", (bars.length >= 2 ? sub("Sleep per night (hours)") + barChart({ bars, avg: mean(bars.map(b => b.y)), avgLabel: "average", fmt: v => Math.round(v), label: "Sleep per night" }) : "") + (hvPts.length >= 3 ? sub("Overnight HRV (ms)") + lineChart({ pts: hvPts, fmt: v => v.toFixed(0), ref: base ? { v: base, label: "your normal" } : null, label: "HRV" }) : "") + (rhPts.length >= 3 ? sub("Resting heart rate (bpm)") + lineChart({ pts: rhPts, fmt: v => v.toFixed(0), label: "Resting heart rate" }) : "") + (tiles.length || lastRd ? sub("Garmin's own estimates") + tl : ""), why);
+      }
+      const fmtHMS = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+      function formCard(log) {
+        const st = log.filter(e => e.kind === "steady" && e.dist >= 4000), cad = st.filter(e => e.cad).map(e => ({ x: e.id, y: e.cad, t: `${fmtDate(e.id)} · ${e.cad} steps/min` })), str = st.filter(e => e.stride).map(e => ({ x: e.id, y: e.stride, t: `${fmtDate(e.id)} · stride ${e.stride.toFixed(2)} m` })), fade = st.filter(e => e.fade != null).map(e => ({ x: e.id, y: e.fade, t: `${fmtDate(e.id)} · ${e.fade >= 0 ? "+" : ""}${e.fade.toFixed(1)}% slower in the second half` }));
+        if (cad.length < 3 && fade.length < 3) return "";
+        const pw = log.filter(e => e.pw), gc = log.filter(e => e.gct), sub = h => `<div class="text-xs font-semibold text-gray-500 mt-4 mb-1">${h}</div>`;
+        let why = "Form numbers describe how you run, not how fit you are. Changes over weeks matter more than any single run.";
+        const parts = [];
+        if (cad.length >= 6) { const a = mean(cad.slice(0, Math.floor(cad.length / 2)).map(p => p.y)), b = mean(cad.slice(-Math.floor(cad.length / 2)).map(p => p.y)); parts.push(`Cadence on steady runs moved from ${Math.round(a)} to ${Math.round(b)} steps per minute.`); }
+        if (str.length >= 6) { const a = mean(str.slice(0, Math.floor(str.length / 2)).map(p => p.y)), b = mean(str.slice(-Math.floor(str.length / 2)).map(p => p.y)); parts.push(`Stride length moved from ${a.toFixed(2)} to ${b.toFixed(2)} m.`); }
+        if (fade.length >= 3) { const l = fade.slice(-5), m = mean(l.map(p => p.y)); parts.push(`Your last ${l.length} steady runs got ${m >= 0 ? m.toFixed(1) + "% slower" : Math.abs(m).toFixed(1) + "% faster"} in the second half. ` + (m > 3 ? "Consistent fading usually means starting too fast or limited endurance for that distance." : m < -3 ? "Getting faster through the run (negative splits) is good pacing, if the effort felt controlled." : "That's even pacing.")); }
+        if (pw.length) parts.push(`Average running power ${Math.round(mean(pw.map(e => e.pw)))} W.`); if (gc.length) parts.push(`Ground contact time ${Math.round(mean(gc.map(e => e.gct)))} ms.`);
+        if (parts.length) why = parts.join(" ");
+        return card("Running form and pacing", "Cadence, stride length and pace fade on steady runs of 4 km or more", (cad.length >= 3 ? sub("Cadence (steps per minute)") + lineChart({ pts: cad.slice(-40), fmt: v => v.toFixed(0), label: "Cadence" }) : "") + (str.length >= 3 ? sub("Stride length (m)") + lineChart({ pts: str.slice(-40), fmt: v => v.toFixed(2), label: "Stride length" }) : "") + (fade.length >= 3 ? sub("Pace fade: second half vs first (%, above 0 = slower)") + lineChart({ pts: fade.slice(-40), fmt: v => v.toFixed(0) + "%", ref: { v: 0, label: "even" }, label: "Pace fade" }) : ""), why);
+      }
       // ---- Heart-rate profile and zones ----
       const HRKEY = "mrHrProfile";
       const loadHr = () => { try { return JSON.parse(localStorage.getItem(HRKEY) || "{}"); } catch { return {}; } };
@@ -8103,9 +8175,9 @@
         return names.map((n, i) => ({ z: i + 1, n, lo: f(cuts[i]), hi: f(cuts[i + 1]) }));
       }
       function zoneCard(log) {
-        const hp = loadHr(), est = estMax(log), max = hp.max || est, rest = hp.rest || null, conn = window.MatRobGarmin && window.MatRobGarmin.connected();
+        const hp = loadHr(), est = estMax(log), wr = wDays().filter(d => d.rhr != null && d.t > Date.now() / 1000 - 14 * DAY).map(d => d.rhr).sort((a, b) => a - b), wrest = wr.length >= 5 ? wr[Math.floor(wr.length / 2)] : null, max = hp.max || est, rest = hp.rest || wrest || null, conn = window.MatRobGarmin && window.MatRobGarmin.connected();
         const inp = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" min="30" max="230" value="${v || ""}" placeholder="${ph}" class="w-24 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm">`;
-        let body = `<div class="flex flex-wrap items-end gap-3"><label class="text-xs text-gray-500">Max HR (bpm)<br>${inp("hrMax", hp.max, est ? "est. " + est : "e.g. 190")}</label><label class="text-xs text-gray-500">Resting HR (bpm)<br>${inp("hrRest", hp.rest, "e.g. 50")}</label>${conn ? `<button type="button" id="hrGarmin" class="rounded-xl border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm font-semibold">Get resting HR from Garmin</button>` : ""}</div><p id="hrStatus" class="text-xs text-gray-500 mt-2">${max ? `Using max ${max} bpm${hp.max ? "" : " (estimated from the second-highest peak in your last 6 months of runs)"}${rest ? ` and resting ${rest} bpm, so zones use heart-rate reserve.` : ". Add a resting heart rate for more accurate zones."}` : "Enter your max heart rate, or sync a few months of runs and it will be estimated."} An estimate from runs can read low unless you've run a hard finish, so overwrite it if you know your true max.</p>`;
+        let body = `<div class="flex flex-wrap items-end gap-3"><label class="text-xs text-gray-500">Max HR (bpm)<br>${inp("hrMax", hp.max, est ? "est. " + est : "e.g. 190")}</label><label class="text-xs text-gray-500">Resting HR (bpm)<br>${inp("hrRest", hp.rest, "e.g. 50")}</label>${conn ? `<button type="button" id="hrGarmin" class="rounded-xl border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm font-semibold">Get resting HR from Garmin</button>` : ""}</div><p id="hrStatus" class="text-xs text-gray-500 mt-2">${max ? `Using max ${max} bpm${hp.max ? "" : " (estimated from the second-highest peak in your last 6 months of runs)"}${rest ? ` and resting ${rest} bpm${hp.rest ? "" : " (median of your last 2 weeks from Garmin)"}, so zones use heart-rate reserve.` : ". Add a resting heart rate for more accurate zones."}` : "Enter your max heart rate, or sync a few months of runs and it will be estimated."} An estimate from runs can read low unless you've run a hard finish, so overwrite it if you know your true max.</p>`;
         let why = "Zones split your heart rate into effort bands. Most of your running should sit in Zones 1 and 2, with a small share in Zones 4 and 5 on quality days.";
         if (max) {
           const Z = zonesOf(max, rest);
@@ -8177,6 +8249,7 @@
           + card("Weekly distance", "Kilometres run in each week, Monday to Sunday", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
           + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
           + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
+          + recoveryCard() + formCard(log)
           + zoneCard(log)
           + card("Heat and heart rate", "Each dot is a steady run: air temperature at the run against efficiency. The line is your own heat effect. Weather comes from Open-Meteo, which is sent only the run date and a location rounded to about 1 km", heatBody, heatWhy)
           + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
@@ -9279,7 +9352,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.28";
+    const APP_VERSION = "4.29";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -10024,6 +10097,7 @@
         const res = await runJob(CONN, { job: "runs-" + Date.now(), mode: days > 10 ? "fetch_runs:" + days : "fetch_runs" }, onStatus);
         if (res.status === "needs_code") throw new Error("Garmin wants a verification code. Open Send to Garmin once to enter it, then try again.");
         if (res.status !== "ok") throw new Error(res.message || "Couldn't get your runs from Garmin.");
+        window.MatRobGarmin.lastWellness = res.wellness || null;
         return res.runs || [];
       },
       async profile(onStatus) {
