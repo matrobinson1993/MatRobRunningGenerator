@@ -1,7 +1,7 @@
 /* MatRob Run — service worker
  * Keep CACHE_VERSION in sync with APP_VERSION in index.html when you ship a new build.
  */
-const CACHE_VERSION = "4.25";
+const CACHE_VERSION = "4.26";
 const CACHE = "matrob-run-v" + CACHE_VERSION;
 
 const PRECACHE = [
@@ -39,6 +39,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  if (new URL(req.url).origin !== self.location.origin) return;   // weather and other third-party calls go straight to the network
 
   const isNav =
     req.mode === "navigate" ||

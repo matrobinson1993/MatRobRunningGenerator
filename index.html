@@ -7498,7 +7498,7 @@
               if (v[253] != null) lastTs = v[253];
               const sp = v[73] != null ? v[73] / 1000 : v[6] != null ? v[6] / 1000 : null;
               const alt = v[78] != null ? v[78] / 5 - 500 : v[2] != null ? v[2] / 5 - 500 : null;
-              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4] });
+              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4], la: v[0] != null ? v[0] * 180 / 2147483648 : null, lo: v[1] != null ? v[1] * 180 / 2147483648 : null });
             } else if (d.gm === 19) {
               laps.push({ start: v[2] != null ? v[2] + 631065600 : null, elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
             }
@@ -7523,7 +7523,7 @@
         }
         for (const t of x.getElementsByTagName("Trackpoint")) {
           const tm = t.getElementsByTagName("Time")[0];
-          recs.push({ t: tm ? Date.parse(tm.textContent) / 1000 : null, d: num(t, "DistanceMeters"), hr: hrOf(t), sp: null, alt: num(t, "AltitudeMeters"), temp: null, cad: num(t, "Cadence") });
+          recs.push({ t: tm ? Date.parse(tm.textContent) / 1000 : null, d: num(t, "DistanceMeters"), hr: hrOf(t), sp: null, alt: num(t, "AltitudeMeters"), temp: null, cad: num(t, "Cadence"), la: num(t, "LatitudeDegrees"), lo: num(t, "LongitudeDegrees") });
         }
         return finish({ laps, recs, src: "tcx" });
       }
@@ -7533,6 +7533,8 @@
         if (a.recs.length < 20 && !a.laps.length) throw new Error("No running data found in that file. Is it a GPS run?");
         const f = a.recs[0], l = a.recs[a.recs.length - 1];
         a.start = f ? f.t : null;
+        const gp = a.recs.find(r => r.la != null && r.lo != null && Math.abs(r.la) > 0.01);
+        a.lat = gp ? Math.round(gp.la * 100) / 100 : null; a.lon = gp ? Math.round(gp.lo * 100) / 100 : null;   // rounded to about 1 km
         a.dist = l ? l.d - f.d : a.laps.reduce((s, x) => s + x.dist, 0);
         a.time = l ? l.t - f.t : a.laps.reduce((s, x) => s + x.timer, 0);
         if (!(a.dist > 200)) throw new Error("That activity is too short to review.");
@@ -7744,7 +7746,6 @@
         const planKm = flatten(plan).reduce((a, s) => a + (s.dur.t === "d" ? s.dur.v : s.dur.t === "t" ? s.dur.v / (s.pace ? (s.pace[0] + s.pace[1]) / 2 : 330) * 1000 : 0), 0);
         if (planKm > 2000) { const df = (act.dist - planKm) / planKm; if (Math.abs(df) > 0.15) lines.push(`Total distance was ${km(act.dist)} against about ${km(planKm)} planned (${df > 0 ? "+" : ""}${Math.round(df * 100)}%).`); }
         if (!m.exact) lines.push("Note: this run wasn't recorded as a structured workout, so the reps were matched by distance. Treat the splits as approximate.");
-        if (summary.temp != null && summary.temp >= 22) { const al = Math.round((summary.temp - 15) * 0.3 * 10) / 10; lines.push(`Heat: the watch recorded about ${summary.temp}°C. Warm weather typically slows pace by roughly ${al}% for the same effort and lifts heart rate, so a slightly slower run is expected. (Wrist-watch temperature reads a little warm.)`); }
         // Entry for the trends log
         const log = { id: act.start ? Math.round(act.start) : null, date: act.start ? new Date(act.start * 1000).toISOString() : (meta && meta.date) || new Date().toISOString(), title: (meta && meta.title) || "Run", kind: reps ? "reps" : "steady", dist: Math.round(act.dist), time: Math.round(act.time), pace: Math.round(overallPace), hr: summary.hr, maxhr: summary.maxhr, temp: summary.temp != null ? summary.temp : null };
         if (reps) { const w = rows.filter(r => typeof r.n === "number" && r.dev != null); log.repsN = w.length; log.repsOk = w.filter(r => r.ok).length; const sg = work.filter(x => tgt(x.s)).map(x => eff(x.m) - (tgt(x.s)[0] + tgt(x.s)[1]) / 2); if (sg.length) { log.meanOff = Math.round(mean(sg) * 10) / 10; log.repPace = Math.round(mean(work.filter(x => tgt(x.s)).map(x => eff(x.m)))); } }
@@ -7755,7 +7756,7 @@
             i = j; }
           log.load = Math.round(load);
         } catch {}
-        log.hrh = hrHist(act);
+        log.hrh = hrHist(act); log.lat = act.lat; log.lon = act.lon; log.dur = Math.round(act.time);
         if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
         if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
         return { summary, lines, rows, exact: m.exact, log };
@@ -7796,9 +7797,11 @@
             const res = analyse(act, parsed.steps, { title: opts.title });
             const store = { at: new Date().toISOString(), file: label, summary: res.summary, lines: res.lines, rows: res.rows };
             res.log.title = opts.title || res.log.title; RunLog.add(res.log);
+            const wxLine = (async () => { try { if (act.lat == null) return; const w = await Weather.get(act.lat, act.lon, act.start, act.time); if (!w) return; RunLog.add({ id: res.log.id, wx: w }); return w; } catch { return null; } })();
             if (opts.onSave) opts.onSave(store);
             body.innerHTML = resultHtml(res, label) + `<div class="mt-4 flex gap-2"><button type="button" id="rrDone" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Done</button></div>` + (opts.onSave ? `<p class="text-xs text-gray-500 mt-2">Saved to this workout.</p>` : "");
             body.querySelector("#rrDone").onclick = close;
+            wxLine.then(w => { if (!w) return; const ul = body.querySelector("ul"); if (!ul) return; const li = document.createElement("li"); const hot = w.t >= 22 ? ` Warm weather typically slows pace by roughly ${(Math.round((w.t - 15) * 0.3 * 10) / 10)}% for the same effort and lifts heart rate, so a slightly slower run is expected.` : ""; li.textContent = `Weather: ${w.t}°C${w.app != null && Math.abs(w.app - w.t) >= 2 ? " (feels like " + w.app + "°C)" : ""}${w.rh != null ? ", " + w.rh + "% humidity" : ""}${w.w != null ? ", wind " + w.w + " km/h" : ""}.` + hot; ul.appendChild(li); });
           } catch (err) {
             body.innerHTML = `<p class="text-sm text-red-600 dark:text-red-400">${esc2(err.message || "That run couldn't be read.")}</p><button type="button" id="rrAgain" class="mt-3 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-sm font-semibold">Back</button>`;
             body.querySelector("#rrAgain").onclick = home;
@@ -7858,6 +7861,39 @@
       return { load, add, save };
     })();
 
+    // ---------- Weather at the run (ambient air temperature, from Open-Meteo history) ----------
+    const Weather = (() => {
+      const cache = {};
+      async function hourly(lat, lon, day) {
+        const key = lat + "," + lon + "," + day; if (cache[key]) return cache[key];
+        const old = (Date.now() - Date.parse(day + "T00:00:00Z")) / 86400000 > 85;
+        const url = `https://${old ? "archive-api" : "api"}.open-meteo.com/v1/${old ? "archive" : "forecast"}?latitude=${lat}&longitude=${lon}&start_date=${day}&end_date=${day}&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m&timezone=UTC`;
+        const r = await fetch(url); if (!r.ok) throw new Error("weather " + r.status);
+        const j = await r.json(); if (!j.hourly || !j.hourly.temperature_2m) throw new Error("weather data missing");
+        return (cache[key] = j.hourly);
+      }
+      async function get(lat, lon, startTs, dur) {
+        const mid = startTs + (dur || 0) / 2, d = new Date(mid * 1000), day = d.toISOString().slice(0, 10), h = Math.min(23, Math.round(d.getUTCHours() + d.getUTCMinutes() / 60));
+        const H = await hourly(lat, lon, day), t = H.temperature_2m[h];
+        if (t == null) return null;
+        return { t: Math.round(t * 10) / 10, rh: H.relative_humidity_2m ? H.relative_humidity_2m[h] : null, app: H.apparent_temperature ? Math.round(H.apparent_temperature[h] * 10) / 10 : null, w: H.wind_speed_10m ? Math.round(H.wind_speed_10m[h]) : null };
+      }
+      let busy = false;
+      async function fill() {   // add weather to any logged run that has a location but no weather yet
+        if (busy) return 0; busy = true; let n = 0;
+        try {
+          for (const e of RunLog.load()) {
+            if (e.wx || e.lat == null || e.lon == null) continue;
+            try { const w = await get(e.lat, e.lon, e.id, e.dur || e.time || 0); if (w) { RunLog.add({ id: e.id, wx: w }); n++; } else RunLog.add({ id: e.id, wx: { t: null } }); }
+            catch (err) { break; }   // offline or blocked: try again next time
+          }
+        } finally { busy = false; }
+        return n;
+      }
+      return { get, fill };
+    })();
+    const T = e => e.wx && e.wx.t != null ? e.wx.t : null;
+
     const Trends = (() => {
       const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
       const fp = p => Math.floor(p / 60) + ":" + String(Math.round(p % 60)).padStart(2, "0");
@@ -7865,7 +7901,7 @@
       const DAY = 86400;
       function suggest(log) {
         const now = Date.now() / 1000;
-        const q = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null && e.id > now - 42 * DAY && !(e.temp != null && e.temp >= 25)).slice(-6);
+        const q = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null && e.id > now - 42 * DAY && !(T(e) != null && T(e) >= 25)).slice(-6);
         if (q.length < 3) return { tone: "info", text: `Fitness check needs at least 3 analysed quality sessions from the last 6 weeks (you have ${q.length}).` };
         const off = mean(q.map(e => e.meanOff)), pace = mean(q.map(e => e.repPace || 300));
         const ok = q.reduce((a, e) => a + e.repsOk, 0) / q.reduce((a, e) => a + e.repsN, 0);
@@ -7895,23 +7931,23 @@
       // Heat effect: from your own steady runs, how much efficiency (metres per beat) changes per °C
       let HEAT = null;
       const heatFit = log => {
-        const r = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && e.temp != null);
+        const r = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && T(e) != null);
         if (r.length < 10) return null;
-        const t = r.map(e => e.temp), lo = Math.min(...t), hi = Math.max(...t); if (hi - lo < 6) return null;
+        const t = r.map(e => T(e)), lo = Math.min(...t), hi = Math.max(...t); if (hi - lo < 6) return null;
         // Regress efficiency on temperature AND date together, so a steady fitness gain over the season isn't mistaken for a heat effect
         const mt = mean(t), me = mean(r.map(e => e.ef)), md = mean(r.map(e => e.id / DAY));
         let sTT = 0, sDD = 0, sTD = 0, sTY = 0, sDY = 0, sYY = 0;
-        r.forEach(e => { const x = e.temp - mt, d = e.id / DAY - md, y = e.ef - me; sTT += x * x; sDD += d * d; sTD += x * d; sTY += x * y; sDY += d * y; sYY += y * y; });
+        r.forEach(e => { const x = T(e) - mt, d = e.id / DAY - md, y = e.ef - me; sTT += x * x; sDD += d * d; sTD += x * d; sTY += x * y; sDY += d * y; sYY += y * y; });
         const det = sTT * sDD - sTD * sTD; if (!(Math.abs(det) > 1e-9)) return null;
         const b = (sTY * sDD - sDY * sTD) / det, c = (sDY * sTT - sTY * sTD) / det;
         const rr = sYY ? (b * sTY + c * sDY) / sYY : 0;   // share of variation explained
         if (!(b < 0) || rr < 0.1) return null;   // only trust a clear warmer-is-less-efficient pattern
         return { b, ref: 15, r: Math.sqrt(rr), n: r.length, lo, hi, pctPerC: -b / me * 100 };
       };
-      const adjEf = e => HEAT && e.temp != null ? e.ef - HEAT.b * (e.temp - HEAT.ref) : e.ef;
+      const adjEf = e => HEAT && T(e) != null ? e.ef - HEAT.b * (T(e) - HEAT.ref) : e.ef;
       const stats = (log, a, b) => {
-        const r = log.filter(e => e.id >= a && e.id < b), q = r.filter(e => e.kind === "reps" && e.repsN >= 2), ez = r.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(e.temp >= 25))), tp = r.filter(e => e.temp != null);
-        return { n: r.length, km: r.reduce((x, e) => x + e.dist, 0) / 1000, load: r.reduce((x, e) => x + (e.load || 0), 0), ok: q.length ? q.reduce((x, e) => x + e.repsOk, 0) / q.reduce((x, e) => x + e.repsN, 0) : null, off: q.length ? mean(q.filter(e => e.meanOff != null).map(e => e.meanOff)) : null, ef: ez.length ? mean(ez.map(adjEf)) : null, temp: tp.length ? mean(tp.map(e => e.temp)) : null, drift: (() => { const d = r.filter(e => e.drift != null); return d.length ? mean(d.map(e => e.drift)) : null; })() };
+        const r = log.filter(e => e.id >= a && e.id < b), q = r.filter(e => e.kind === "reps" && e.repsN >= 2), ez = r.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(T(e) >= 25))), tp = r.filter(e => T(e) != null);
+        return { n: r.length, km: r.reduce((x, e) => x + e.dist, 0) / 1000, load: r.reduce((x, e) => x + (e.load || 0), 0), ok: q.length ? q.reduce((x, e) => x + e.repsOk, 0) / q.reduce((x, e) => x + e.repsN, 0) : null, off: q.length ? mean(q.filter(e => e.meanOff != null).map(e => e.meanOff)) : null, ef: ez.length ? mean(ez.map(adjEf)) : null, temp: tp.length ? mean(tp.map(e => T(e))) : null, drift: (() => { const d = r.filter(e => e.drift != null); return d.length ? mean(d.map(e => e.drift)) : null; })() };
       };
       function explain(c, p, per, unit) {   // c = current period, p = previous periods averaged (per = how many previous periods)
         const L = [];
@@ -7952,12 +7988,12 @@
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         for (const r of runs) {
-          if (done.some(e => e.ref === r.file && e.hrh)) continue;
+          if (done.some(e => e.ref === r.file && e.hrh && e.lat !== undefined)) continue;
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
           const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120);
-          if (ex) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act) }); continue; }
+          if (ex) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) }); continue; }
           const day = String(r.start || "").slice(0, 10); let hit = null;
           if (day) plans.forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => { if (!hit && d.date && d.steps && d.steps.length && !d.review && ymd(new Date(d.date)) === day) hit = d; })));
           let plan = [];
@@ -8087,22 +8123,22 @@
         const kmAvg = done.length ? mean(done.map(w => w.km)) : 0, zero = done.filter(w => w.n === 0).length, best = done.length ? Math.max(...done.map(w => w.km)) : 0;
         const distWhy = `You averaged ${kmAvg.toFixed(0)} km a week over the last ${done.length} full weeks, with a best week of ${best.toFixed(0)} km` + (zero ? ` and ${zero} week${zero > 1 ? "s" : ""} with no runs recorded` : "") + ". Consistency matters more than any one big week: steady weeks of similar distance are what build your aerobic base.";
         // Efficiency
-        const easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(e.temp >= 25)));
-        const effPts = easy.map(e => ({ x: e.id, y: adjEf(e), t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${e.temp != null ? " · " + e.temp + "°C" : ""}${HEAT && e.temp != null ? " · heat-adjusted " + adjEf(e).toFixed(2) : ""}` }));
+        const easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(T(e) >= 25)));
+        const effPts = easy.map(e => ({ x: e.id, y: adjEf(e), t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${T(e) != null ? " · " + T(e) + "°C" : ""}${HEAT && T(e) != null ? " · heat-adjusted " + adjEf(e).toFixed(2) : ""}` }));
         let effWhy = "Efficiency is your speed divided by heart rate: how far you travel per heartbeat on steady runs. If it rises over weeks at similar effort, your aerobic engine is improving.";
         if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `Across ${effPts.length} steady runs, efficiency moved from ${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "That's a real aerobic improvement." : ch <= -3 ? "It has slipped. Look at recent load: more fatigue lowers it." : "That's flat, within normal run-to-run noise (about 3%).") + (HEAT ? ` Values are adjusted to a 15°C day using your own heat effect (see the heat card), so a summer run and a winter run can be compared fairly.` : " Runs over 25°C are left out until there are enough runs across different temperatures to measure your heat effect."); }
         // Heat
-        const hp = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && e.temp != null);
-        const rng = hp.length ? Math.max(...hp.map(e => e.temp)) - Math.min(...hp.map(e => e.temp)) : 0;
-        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => e.temp))} to ${Math.max(...hp.map(e => e.temp))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with a spread of at least 6°C to measure how heat affects you. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => e.temp)) + " to " + Math.max(...hp.map(e => e.temp)) + "°C" : ""}.`}</p>`, heatWhy = "Heart rate climbs in the heat because your body diverts blood to the skin to cool you. The same pace costs more beats on a hot day, so efficiency drops even when fitness hasn't changed.";
-        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: e.temp, y: e.ef, t: `${fmtDate(e.id)} · ${e.temp}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `In your data each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% of efficiency (${hp.length} runs, ${HEAT.lo} to ${HEAT.hi}°C). A 30°C run is typically ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than the same run at 15°C, so a higher heart rate in summer at the same pace is expected, not a loss of fitness. Efficiency and the weekly explanations allow for this.`; }
+        const hp = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && T(e) != null);
+        const rng = hp.length ? Math.max(...hp.map(e => T(e))) - Math.min(...hp.map(e => T(e))) : 0;
+        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => T(e)))} to ${Math.max(...hp.map(e => T(e)))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with weather recorded and a spread of at least 6°C to measure how heat affects you. Temperatures come from the weather at your run's location. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => T(e))) + " to " + Math.max(...hp.map(e => T(e))) + "°C" : ""}.`}</p>`, heatWhy = "Heart rate climbs in the heat because your body diverts blood to the skin to cool you. The same pace costs more beats on a hot day, so efficiency drops even when fitness hasn't changed.";
+        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: T(e), y: e.ef, t: `${fmtDate(e.id)} · ${T(e)}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `Using the air temperature at your run location, each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% of efficiency (${hp.length} runs, ${HEAT.lo} to ${HEAT.hi}°C). A 30°C run is typically ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than the same run at 15°C, so a higher heart rate in summer at the same pace is expected, not a loss of fitness. Efficiency and the weekly explanations allow for this.`; }
         // Reps on target
         const qs = log.filter(e => e.kind === "reps" && e.repsN >= 2);
         const qBars = qs.slice(-12).map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100), t: `${esc(e.title || "Session")} · ${e.repsOk} of ${e.repsN} reps on target${e.meanOff != null ? " · " + (e.meanOff < 0 ? "" : "+") + e.meanOff.toFixed(1) + " s/km vs target" : ""}` }));
         let qWhy = "A rep counts as on target when it lands within 2 s/km of the planned pace range. Higher is better, and consistent sessions matter more than one great one.";
         if (qBars.length >= 3) { const lastN = qs.slice(-4), avgOk = mean(lastN.map(e => e.repsOk / e.repsN)) * 100, offs = lastN.filter(e => e.meanOff != null).map(e => e.meanOff), mo = offs.length ? mean(offs) : null; qWhy = `In your last ${lastN.length} quality sessions ${Math.round(avgOk)}% of reps were on target. ` + (mo == null ? "" : Math.abs(mo) < 2 ? "On average you sit right on the target pace. " : `On average you ran ${Math.abs(mo).toFixed(0)} s/km ${mo < 0 ? "faster" : "slower"} than target. `) + (mo != null && mo <= -3 ? "Running consistently faster can mean your paces are now too easy for you." : mo != null && mo >= 4 ? "Running consistently slower can mean the paces are too hard right now, or you're carrying fatigue." : "Hill and heat variations are already allowed for where the watch recorded them."); }
         // Drift
-        const dr = log.filter(e => e.drift != null && e.kind === "steady").slice(-24), drPts = dr.map(e => ({ x: e.id, y: e.drift, t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · drift ${e.drift.toFixed(1)}%${e.temp != null ? " · " + e.temp + "°C" : ""}` }));
+        const dr = log.filter(e => e.drift != null && e.kind === "steady").slice(-24), drPts = dr.map(e => ({ x: e.id, y: e.drift, t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · drift ${e.drift.toFixed(1)}%${T(e) != null ? " · " + T(e) + "°C" : ""}` }));
         let drWhy = "Drift compares pace-to-heart-rate in the second half of a steady run with the first half. Under about 5% means your aerobic base is handling the distance.";
         if (drPts.length >= 4) { const l5 = drPts.slice(-5), hi = l5.filter(p => p.y > 5).length; drWhy = `Your last ${l5.length} steady runs drifted ${mean(l5.map(p => p.y)).toFixed(1)}% on average, with ${hi} above the 5% line. ` + (hi >= 3 ? "Frequent high drift points to heat, dehydration, going out too fast, or an aerobic base that needs more easy volume." : "Mostly under 5% shows good aerobic durability."); }
         // Recent runs
@@ -8115,7 +8151,7 @@
           + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
           + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
           + zoneCard(log)
-          + card("Heat and heart rate", "Each dot is a steady run: temperature against efficiency. The line is your own heat effect", heatBody, heatWhy)
+          + card("Heat and heart rate", "Each dot is a steady run: air temperature at the run against efficiency. The line is your own heat effect. Weather comes from Open-Meteo, which is sent only the run date and a location rounded to about 1 km", heatBody, heatWhy)
           + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
           + card("Recent runs", "Load = effort points. An hour at threshold pace is 100", runs, "")
           + `</div><p class="text-[11px] text-gray-500">These explanations use what the watch sees: pace, heart rate, heat, hills and load. Sleep, stress and illness aren't visible, so treat causes as likely, not certain. Runs only; gym work isn't included.</p></div>`;
@@ -8135,12 +8171,13 @@
         try {
           const o = await sync(set, +sel.value);
           localStorage.setItem("mrLastSync", String(Date.now()));
+          set("Looking up the weather for each run…"); await Weather.fill();
           render(); const s2 = document.getElementById("fitStatus"); if (s2) s2.textContent = (o.n ? `Analysed ${o.n} new run${o.n === 1 ? "" : "s"} (${o.matched} matched to your plan). ` : "No new runs. ") + "Sync your watch in the Garmin Connect app, then sync again after your next run.";
         } catch (e) { set(auto ? "Couldn't auto-sync: " + (e.message || "try the button") : e.message || "Couldn't sync runs."); if (b) b.disabled = false; }
         syncing = false;
       }
       function open() {
-        render();
+        render(); Weather.fill().then(n => { if (n && document.getElementById("viewFitness") && !document.getElementById("viewFitness").classList.contains("hidden")) render(); });
         const G = window.MatRobGarmin, last = +(localStorage.getItem("mrLastSync") || 0);
         if (G && G.connected() && Date.now() - last > 30 * 60000) runSync(true);
       }
@@ -9214,7 +9251,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.25";
+    const APP_VERSION = "4.26";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
