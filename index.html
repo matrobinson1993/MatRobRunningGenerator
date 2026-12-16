@@ -7874,7 +7874,7 @@
         const toneCls = { up: "border-green-300 bg-green-50 dark:bg-green-900/20", down: "border-orange-300 bg-orange-50 dark:bg-orange-900/20", ok: "border-slate-200 dark:border-slate-700", info: "border-slate-200 dark:border-slate-700" }[sg.tone];
         return `<details id="trendsCard" class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><summary class="cursor-pointer font-bold">Run trends <span class="font-normal text-sm text-gray-500">· ${log.length} run${log.length === 1 ? "" : "s"} analysed</span></summary>
           <div class="mt-3 space-y-3">
-            ${conn ? `<div><button type="button" id="trSync" class="w-full rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Sync runs from Garmin</button><p id="trStatus" class="text-xs text-gray-500 mt-1.5">Brings in your last 10 days of runs, matches them to your plan by date and analyses them, so you don't have to upload each one.</p></div>` : `<p class="text-xs text-gray-500">Connect Garmin under Send to Garmin to sync runs automatically. Or analyse runs one at a time.</p>`}
+            ${conn ? `<div><div class="flex gap-2"><button type="button" id="trSync" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Sync runs from Garmin</button><label class="sr-only" for="trRange">How far back to sync</label><select id="trRange" class="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 text-sm"><option value="10">Last 10 days</option><option value="56">8 weeks</option><option value="84">12 weeks</option><option value="182">6 months</option></select></div><p id="trStatus" class="text-xs text-gray-500 mt-1.5">Brings in your recent runs (pick how far back; 6 months can take several minutes the first time), matches them to your plan by date and analyses them, so you don't have to upload each one.</p></div>` : `<p class="text-xs text-gray-500">Connect Garmin under Send to Garmin to sync runs automatically. Or analyse runs one at a time.</p>`}
             <div class="rounded-xl border ${toneCls} p-3"><div class="text-xs font-semibold mb-1">Fitness check</div><p class="text-sm">${esc(sg.text)}</p></div>
             ${ready ? `<div class="grid sm:grid-cols-2 gap-3">
               ${chart("Reps on target", q.map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100) })), v => v + "%", true)}
@@ -7885,9 +7885,9 @@
             <p class="text-[11px] text-gray-500">Dots are single runs; the dashed line is a 3-run average. Efficiency is speed divided by heart rate: if it rises over weeks at similar effort, your aerobic fitness is improving. Heat, hills and fatigue move it too, so read the trend, not one run.</p>
           </div></details>`;
       }
-      async function sync(setStatus) {
+      async function sync(setStatus, range) {
         const G = window.MatRobGarmin; if (!G) throw new Error("Garmin isn't connected.");
-        const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, first ? 56 : 10);
+        const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, range > 10 ? range : first ? 56 : 10);
         let plans = loadSavedPlans(), changed = false, n = 0, matched = 0;
         const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         for (const r of runs) {
@@ -7911,11 +7911,12 @@
       }
       function wire(root) {
         const b = root.querySelector("#trSync"); if (!b) return;
+        if (!RunLog.load().some(e => e.ref)) root.querySelector("#trRange").value = "56";
         b.onclick = async () => {
           const st = root.querySelector("#trStatus"); b.disabled = true;
           const set = t => { st.textContent = t; };
           try {
-            const o = await sync(set);
+            const o = await sync(set, +root.querySelector("#trRange").value);
             const open = root.querySelector("#trendsCard").open;
             renderRunPlansList(); const nc = document.getElementById("trendsCard"); if (nc) nc.open = true;
             const st2 = document.getElementById("trStatus"); if (st2) st2.textContent = o.n ? `Analysed ${o.n} new run${o.n === 1 ? "" : "s"} (${o.matched} matched to your plan).` : "No new runs. Sync your watch in the Garmin Connect app, then try again.";
@@ -8981,7 +8982,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.20";
+    const APP_VERSION = "4.21";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
