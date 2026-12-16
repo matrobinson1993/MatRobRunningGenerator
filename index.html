@@ -7730,6 +7730,13 @@
         // Entry for the trends log
         const log = { id: act.start ? Math.round(act.start) : null, date: act.start ? new Date(act.start * 1000).toISOString() : (meta && meta.date) || new Date().toISOString(), title: (meta && meta.title) || "Run", kind: reps ? "reps" : "steady", dist: Math.round(act.dist), time: Math.round(act.time), pace: Math.round(overallPace), hr: summary.hr, maxhr: summary.maxhr, temp: summary.temp != null ? summary.temp : null };
         if (reps) { const w = rows.filter(r => typeof r.n === "number" && r.dev != null); log.repsN = w.length; log.repsOk = w.filter(r => r.ok).length; const sg = work.filter(x => tgt(x.s)).map(x => eff(x.m) - (tgt(x.s)[0] + tgt(x.s)[1]) / 2); if (sg.length) { log.meanOff = Math.round(mean(sg) * 10) / 10; log.repPace = Math.round(mean(work.filter(x => tgt(x.s)).map(x => eff(x.m)))); } }
+        try {   // training load: minutes x (speed / threshold speed)^2 x 100/60, so one hour at threshold pace = 100
+          const Tp = PMdl().T, R = act.recs; let load = 0, i = 0;
+          while (i < R.length - 1) { let j = i + 1; while (j < R.length - 1 && R[j].t - R[i].t < 30) j++; const dt = R[j].t - R[i].t, dd = R[j].d - R[i].d;
+            if (dt > 0 && dt < 120) { const v = dd / dt, vT = 1000 / Tp, IF = Math.min(1.4, v / vT); if (v > 0.8) load += dt / 60 * IF * IF * 100 / 60; }
+            i = j; }
+          log.load = Math.round(load);
+        } catch {}
         if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
         if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
         return { summary, lines, rows, exact: m.exact, log };
@@ -7865,6 +7872,44 @@
         const ks = Object.keys(wk).map(Number).sort((a, b) => a - b).slice(-10);
         return ks.map(k => ({ x: (k * 7 - 3) * DAY, y: wk[k] }));
       }
+      // ---- Period summaries: compare this period with the previous ones and explain the change ----
+      const stats = (log, a, b) => {
+        const r = log.filter(e => e.id >= a && e.id < b), q = r.filter(e => e.kind === "reps" && e.repsN >= 2), ez = r.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && !(e.temp >= 25)), tp = r.filter(e => e.temp != null);
+        return { n: r.length, km: r.reduce((x, e) => x + e.dist, 0) / 1000, load: r.reduce((x, e) => x + (e.load || 0), 0), ok: q.length ? q.reduce((x, e) => x + e.repsOk, 0) / q.reduce((x, e) => x + e.repsN, 0) : null, off: q.length ? mean(q.filter(e => e.meanOff != null).map(e => e.meanOff)) : null, ef: ez.length ? mean(ez.map(e => e.ef)) : null, temp: tp.length ? mean(tp.map(e => e.temp)) : null, drift: (() => { const d = r.filter(e => e.drift != null); return d.length ? mean(d.map(e => e.drift)) : null; })() };
+      };
+      function explain(c, p, per, unit) {   // c = current period, p = previous periods averaged (per = how many previous periods)
+        const L = [];
+        if (c.n < 2) return ["Not enough runs " + unit + " to say much yet."];
+        const pl = p.load / per, pk = p.km / per, hasP = p.n >= 3;
+        if (!hasP) return [`Load ${unit}: ${Math.round(c.load)} points over ${c.km.toFixed(0)} km. More history is needed to compare.`];
+        const ratio = pl > 0 ? c.load / pl : null;
+        if (ratio != null) {
+          if (ratio > 1.5) L.push(`Load is up ${Math.round((ratio - 1) * 100)}% on your usual (${Math.round(c.load)} points against about ${Math.round(pl)}). That's a big jump, and sharp ramps are when fatigue and injury risk build. Consider an easier week next.`);
+          else if (ratio > 1.25) L.push(`Load is up ${Math.round((ratio - 1) * 100)}% on your usual. A solid build. Fine if planned, but don't add more on top.`);
+          else if (ratio < 0.7) L.push(`Load is down ${Math.round((1 - ratio) * 100)}% on your usual. Good if this was a planned easy week or taper. If it wasn't, check what got in the way.`);
+          else L.push(`Load is steady (${Math.round(c.load)} points, about ${Math.round(pl)} usual). Consistent training is what builds fitness.`);
+        }
+        if (c.ef && p.ef) {
+          const ch = (c.ef - p.ef) / p.ef * 100, hot = c.temp != null && p.temp != null && c.temp - p.temp >= 4;
+          if (ch >= 3) L.push(`Easy-run efficiency is up ${ch.toFixed(0)}%: you're moving faster for the same heartbeats. Aerobic fitness looks to be improving.`);
+          else if (ch <= -3) L.push(`Easy-run efficiency is down ${Math.abs(ch).toFixed(0)}%. ` + (hot ? `It was about ${Math.round(c.temp - p.temp)}°C warmer ${unit}, so heat is the most likely cause, not lost fitness.` : ratio > 1.2 ? "Load rose at the same time, so fatigue is the likely cause. It usually bounces back after an easier few days." : "Nothing in the data explains it (not hotter, load not up), so watch the next " + (unit.includes("week") ? "week" : "month") + ". Sleep, stress or illness can do this and I can't see them."));
+          else L.push("Easy-run efficiency is flat. Changes under about 3% are normal run-to-run noise.");
+        }
+        if (c.ok != null && p.ok != null) {
+          const d = (c.ok - p.ok) * 100;
+          if (d <= -15) L.push(`Reps on target dropped from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. ` + (ratio > 1.25 ? "That's likely fatigue from the load increase." : c.temp != null && p.temp != null && c.temp - p.temp >= 4 ? "It was warmer, which makes pace harder to hold." : "If it continues, the paces may be too hard for now."));
+          else if (d >= 15) L.push(`Reps on target rose from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. You're handling the sessions better.`);
+        }
+        if (c.drift != null && c.drift >= 5) L.push(`Your easy runs drifted ${c.drift.toFixed(0)}% on average (heart rate rising at the same pace). Under about 5% is normal; higher can mean heat, fatigue or fuelling.`);
+        return L;
+      }
+      function summaryHtml(log) {
+        const now = Date.now() / 1000, W = 7 * DAY;
+        const cw = stats(log, now - W, now + 1), pw = stats(log, now - 5 * W, now - W), cm = stats(log, now - 4 * W, now + 1), pm = stats(log, now - 8 * W, now - 4 * W);
+        const blk = (t, arr) => `<div><div class="text-xs font-semibold mb-1">${t}</div><ul class="space-y-1 text-sm list-disc list-inside">${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+        return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">${blk("Last 7 days vs your previous 4 weeks", explain(cw, pw, 4, "this week"))}${pm.n >= 3 ? blk("Last 4 weeks vs the 4 before", explain(cm, pm, 1, "this month")) : ""}
+          <p class="text-[11px] text-gray-500">Load is minutes × (speed ÷ threshold speed)² scaled so an hour at threshold pace is 100 points, so hard running counts more than easy running. It covers running only, not the gym. These explanations use what the watch sees (pace, heart rate, heat, hills, load). Sleep, stress and illness aren't visible, so treat them as likely causes, not certainties.</p></div>`;
+      }
       function html() {
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
         if (!log.length && !conn) return "";
@@ -7875,6 +7920,7 @@
         return `<details id="trendsCard" class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 mb-4"><summary class="cursor-pointer font-bold">Run trends <span class="font-normal text-sm text-gray-500">· ${log.length} run${log.length === 1 ? "" : "s"} analysed</span></summary>
           <div class="mt-3 space-y-3">
             ${conn ? `<div><div class="flex gap-2"><button type="button" id="trSync" class="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 text-sm">Sync runs from Garmin</button><label class="sr-only" for="trRange">How far back to sync</label><select id="trRange" class="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 text-sm"><option value="10">Last 10 days</option><option value="56">8 weeks</option><option value="84">12 weeks</option><option value="182">6 months</option></select></div><p id="trStatus" class="text-xs text-gray-500 mt-1.5">Brings in your recent runs (pick how far back; 6 months can take several minutes the first time), matches them to your plan by date and analyses them, so you don't have to upload each one.</p></div>` : `<p class="text-xs text-gray-500">Connect Garmin under Send to Garmin to sync runs automatically. Or analyse runs one at a time.</p>`}
+            ${ready ? summaryHtml(log) : ""}
             <div class="rounded-xl border ${toneCls} p-3"><div class="text-xs font-semibold mb-1">Fitness check</div><p class="text-sm">${esc(sg.text)}</p></div>
             ${ready ? `<div class="grid sm:grid-cols-2 gap-3">
               ${chart("Reps on target", q.map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100) })), v => v + "%", true)}
@@ -8982,7 +9028,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.21";
+    const APP_VERSION = "4.22";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
