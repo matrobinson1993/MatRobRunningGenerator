@@ -7884,9 +7884,26 @@
         return ks.map(k => ({ x: (k * 7 - 3) * DAY, y: wk[k] }));
       }
       // ---- Period summaries: compare this period with the previous ones and explain the change ----
+      // Heat effect: from your own steady runs, how much efficiency (metres per beat) changes per °C
+      let HEAT = null;
+      const heatFit = log => {
+        const r = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && e.temp != null);
+        if (r.length < 10) return null;
+        const t = r.map(e => e.temp), lo = Math.min(...t), hi = Math.max(...t); if (hi - lo < 6) return null;
+        // Regress efficiency on temperature AND date together, so a steady fitness gain over the season isn't mistaken for a heat effect
+        const mt = mean(t), me = mean(r.map(e => e.ef)), md = mean(r.map(e => e.id / DAY));
+        let sTT = 0, sDD = 0, sTD = 0, sTY = 0, sDY = 0, sYY = 0;
+        r.forEach(e => { const x = e.temp - mt, d = e.id / DAY - md, y = e.ef - me; sTT += x * x; sDD += d * d; sTD += x * d; sTY += x * y; sDY += d * y; sYY += y * y; });
+        const det = sTT * sDD - sTD * sTD; if (!(Math.abs(det) > 1e-9)) return null;
+        const b = (sTY * sDD - sDY * sTD) / det, c = (sDY * sTT - sTY * sTD) / det;
+        const rr = sYY ? (b * sTY + c * sDY) / sYY : 0;   // share of variation explained
+        if (!(b < 0) || rr < 0.1) return null;   // only trust a clear warmer-is-less-efficient pattern
+        return { b, ref: 15, r: Math.sqrt(rr), n: r.length, lo, hi, pctPerC: -b / me * 100 };
+      };
+      const adjEf = e => HEAT && e.temp != null ? e.ef - HEAT.b * (e.temp - HEAT.ref) : e.ef;
       const stats = (log, a, b) => {
-        const r = log.filter(e => e.id >= a && e.id < b), q = r.filter(e => e.kind === "reps" && e.repsN >= 2), ez = r.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && !(e.temp >= 25)), tp = r.filter(e => e.temp != null);
-        return { n: r.length, km: r.reduce((x, e) => x + e.dist, 0) / 1000, load: r.reduce((x, e) => x + (e.load || 0), 0), ok: q.length ? q.reduce((x, e) => x + e.repsOk, 0) / q.reduce((x, e) => x + e.repsN, 0) : null, off: q.length ? mean(q.filter(e => e.meanOff != null).map(e => e.meanOff)) : null, ef: ez.length ? mean(ez.map(e => e.ef)) : null, temp: tp.length ? mean(tp.map(e => e.temp)) : null, drift: (() => { const d = r.filter(e => e.drift != null); return d.length ? mean(d.map(e => e.drift)) : null; })() };
+        const r = log.filter(e => e.id >= a && e.id < b), q = r.filter(e => e.kind === "reps" && e.repsN >= 2), ez = r.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(e.temp >= 25))), tp = r.filter(e => e.temp != null);
+        return { n: r.length, km: r.reduce((x, e) => x + e.dist, 0) / 1000, load: r.reduce((x, e) => x + (e.load || 0), 0), ok: q.length ? q.reduce((x, e) => x + e.repsOk, 0) / q.reduce((x, e) => x + e.repsN, 0) : null, off: q.length ? mean(q.filter(e => e.meanOff != null).map(e => e.meanOff)) : null, ef: ez.length ? mean(ez.map(adjEf)) : null, temp: tp.length ? mean(tp.map(e => e.temp)) : null, drift: (() => { const d = r.filter(e => e.drift != null); return d.length ? mean(d.map(e => e.drift)) : null; })() };
       };
       function explain(c, p, per, unit) {   // c = current period, p = previous periods averaged (per = how many previous periods)
         const L = [];
@@ -7973,11 +7990,18 @@
           ${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="2.6" fill="#94a3b8" class="fill-slate-400 dark:fill-slate-500"/><circle data-r="${esc(fmtDate(p.x, { weekday: "short", day: "numeric", month: "short" }) + " · " + p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg>
           <div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details · blue line = 4-run average</div></div>`;
       }
+      function scatter(P, H) {
+        const xs = P.map(p => p.x), ys = P.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), ylo = Math.min(...ys), yhi = Math.max(...ys), pad = (yhi - ylo) * 0.1 || 0.05;
+        const f = frame(ylo - pad, yhi + pad, v => v.toFixed(2)), X = x => ML + (x - x0) / ((x1 - x0) || 1) * (W_ - ML - MR), me = mean(ys), mt = mean(xs);
+        const yAt = x => me + H.b * (x - mt);
+        const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H_ - 7}" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}" fill="#64748b" class="fill-slate-500" font-size="9.5">${Math.round(t)}°C</text>`).join("");
+        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="Temperature against efficiency">${f.grid}${xl}<line x1="${X(x0).toFixed(1)}" y1="${f.Y(yAt(x0)).toFixed(1)}" x2="${X(x1).toFixed(1)}" y2="${f.Y(yAt(x1)).toFixed(1)}" stroke="#f97316" stroke-width="2.5" class="stroke-orange-500"/>${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="3" fill="#94a3b8" class="fill-slate-400 dark:fill-slate-500"/><circle data-r="${esc(p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details</div></div>`;
+      }
       function barChart(o) {
         const B = o.bars; if (B.length < 2) return `<p class="text-sm text-gray-500">Needs at least 2 weeks of runs.</p>`;
         const hi = o.max || Math.max(...B.map(b => b.y), o.avg || 0) * 1.1 || 1, f = frame(0, hi, o.fmt), bw = (W_ - ML - MR) / B.length, g = Math.min(8, bw * 0.25);
         const stp = Math.ceil(B.length / 5), xl = B.map((b, i) => (i % stp === 0 && B.length - 1 - i >= stp * 0.6) || i === B.length - 1 ? `<text x="${(ML + bw * (i + 0.5)).toFixed(1)}" y="${H_ - 7}" text-anchor="middle" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmtDate(b.x)}</text>` : "").join("");
-        const bars = B.map((b, i) => { const y = f.Y(b.y), h = Math.max(0, f.Y(0) - y), cls = b.flag ? "fill-amber-400" : i === B.length - 1 ? "fill-brand-600" : "fill-brand-400", fc = b.flag ? "#fbbf24" : i === B.length - 1 ? "#2563eb" : "#60a5fa"; return `<rect fill="${fc}" x="${(ML + bw * i + g / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - g).toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="${cls}"/><rect data-r="${esc(b.t)}" x="${(ML + bw * i).toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${(H_ - MT - MB).toFixed(1)}" fill="transparent"/>`; }).join("");
+        const bars = B.map((b, i) => { const y = f.Y(b.y), h = Math.max(0, f.Y(0) - y), cls = b.flag ? "fill-amber-400" : b.partial ? "fill-brand-200" : "fill-brand-400", fc = b.flag ? "#fbbf24" : b.partial ? "#bfdbfe" : "#60a5fa"; return `<rect fill="${fc}" x="${(ML + bw * i + g / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - g).toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="${cls}"/><rect data-r="${esc(b.t)}" x="${(ML + bw * i).toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${(H_ - MT - MB).toFixed(1)}" fill="transparent"/>`; }).join("");
         const av = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.5" stroke="#64748b" class="stroke-slate-500"/><text x="${W_ - MR}" y="${(f.Y(o.avg) - 3).toFixed(1)}" text-anchor="end" fill="#64748b" class="fill-slate-500" font-size="9">${esc(o.avgLabel)}</text>` : "";
         return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${f.grid}${xl}${bars}${av}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a bar for details${o.hint ? " · " + o.hint : ""}</div></div>`;
       }
@@ -7985,14 +8009,17 @@
       const tile = (v, l, d, goodUp) => { const cls = d == null || Math.abs(d) < 0.5 ? "text-gray-500" : (goodUp == null ? "text-gray-500" : (d > 0) === goodUp ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400"); return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900 px-3 py-2.5"><div class="text-xl font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div>${d == null ? "" : `<div class="text-[11px] font-semibold ${cls}">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(Math.round(d))}% vs previous 4 weeks</div>`}</div>`; };
       const pct = (a, b) => (a != null && b ? (a - b) / b * 100 : null);
 
+      // Calendar weeks, Monday to Sunday (local time). k = 0 is the current, still-running week.
+      const mondayK = k => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * k); return d.getTime() / 1000; };
       function weeksOf(log, n) {
-        const now = Date.now() / 1000, W = 7 * DAY, out = [];
-        for (let k = n - 1; k >= 0; k--) { const a = now - (k + 1) * W, b = now - k * W, s = stats(log, a, b); out.push(Object.assign(s, { x: b })); }
+        const out = [];
+        for (let k = n - 1; k >= 0; k--) { const a = mondayK(k), b = k === 0 ? Date.now() / 1000 + 1 : mondayK(k - 1), s = stats(log, a, b); out.push(Object.assign(s, { x: a, partial: k === 0 })); }
         while (out.length && out[0].n === 0) out.shift();
         return out;
       }
       function page() {
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
+        HEAT = heatFit(log);
         const last = +(localStorage.getItem("mrLastSync") || 0), ago = last ? Math.max(1, Math.round((Date.now() - last) / 60000)) : null;
         const agoTxt = ago == null ? "Not synced yet" : ago < 60 ? `Synced ${ago} min ago` : ago < 1440 ? `Synced ${Math.round(ago / 60)} h ago` : `Synced ${Math.round(ago / 1440)} d ago`;
         const head = `<div class="flex items-end justify-between gap-3 mb-4"><div><h2 class="text-2xl font-bold">My fitness</h2><p class="text-sm text-gray-500">Your runs, analysed: load, efficiency and pace accuracy over time</p></div></div>`;
@@ -8004,21 +8031,28 @@
         const tiles = `<div class="grid grid-cols-2 gap-2 mb-4">${tile(cw.n, "runs, last 4 weeks", pct(cw.n, pw.n), true)}${tile(cw.km.toFixed(0) + " km", "distance", pct(cw.km, pw.km), null)}${tile(Math.round(cw.load), "training load", pct(cw.load, pw.load), null)}${tile(cw.ef ? cw.ef.toFixed(2) : "–", "easy-run efficiency", cw.ef && pw.ef ? pct(cw.ef, pw.ef) : null, true)}</div>`;
         const sg = ready ? suggest(log) : { tone: "info", text: `Explanations need about 4 weeks and 8 runs. You have ${log.length} over ${Math.floor(span / 7)} weeks so far.` };
         const toneCls = { up: "border-green-300 bg-green-50 dark:bg-green-900/20", down: "border-orange-300 bg-orange-50 dark:bg-orange-900/20", ok: "border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900", info: "border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900" }[sg.tone];
-        const sums = ready ? (() => { const pw1 = stats(log, now - 5 * 7 * DAY, now - 7 * DAY), cw1 = stats(log, now - 7 * DAY, now + 1), cm = stats(log, now - 28 * DAY, now + 1), pm = stats(log, now - 56 * DAY, now - 28 * DAY); const ul = a => `<ul class="space-y-1.5 text-sm list-disc list-inside">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`; return `<section class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4"><h3 class="font-bold">This week and this month, explained</h3><div class="mt-2 text-xs font-semibold text-gray-500">Last 7 days vs your previous 4 weeks</div>${ul(explain(cw1, pw1, 4, "this week"))}${pm.n >= 3 ? `<div class="mt-3 text-xs font-semibold text-gray-500">Last 4 weeks vs the 4 before</div>${ul(explain(cm, pm, 1, "this month"))}` : ""}</section>` })() : "";
+        const sums = ready ? (() => { const pw1 = stats(log, mondayK(5), mondayK(1)), cw1 = stats(log, mondayK(1), mondayK(0)), cm = stats(log, now - 28 * DAY, now + 1), pm = stats(log, now - 56 * DAY, now - 28 * DAY); const ul = a => `<ul class="space-y-1.5 text-sm list-disc list-inside">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`; return `<section class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4"><h3 class="font-bold">This week and this month, explained</h3><div class="mt-2 text-xs font-semibold text-gray-500">Last full week (Mon to Sun) vs the 4 weeks before</div>${ul(explain(cw1, pw1, 4, "last week"))}${pm.n >= 3 ? `<div class="mt-3 text-xs font-semibold text-gray-500">Last 4 weeks vs the 4 before</div>${ul(explain(cm, pm, 1, "this month"))}` : ""}</section>` })() : "";
         const fit = `<section class="rounded-2xl border ${toneCls} p-4"><h3 class="font-bold">Fitness check</h3><p class="text-sm mt-1 leading-relaxed">${esc(sg.text)}</p></section>`;
         // Weekly load & distance
-        const wk = weeksOf(log, 12), prevAvg = wk.length > 1 ? mean(wk.slice(0, -1).slice(-4).map(w => w.load)) : 0;
-        const loadBars = wk.map((w, i) => ({ x: w.x, y: Math.round(w.load), flag: i > 0 && wk[i - 1] && mean(wk.slice(Math.max(0, i - 4), i).map(q => q.load)) > 0 && w.load > 1.5 * mean(wk.slice(Math.max(0, i - 4), i).map(q => q.load)), t: `7 days to ${fmtDate(w.x)} · load ${Math.round(w.load)} · ${w.km.toFixed(0)} km · ${w.n} runs` }));
-        const lastW = wk[wk.length - 1], ratio = prevAvg > 0 && lastW ? lastW.load / prevAvg : null, spikes = loadBars.filter(b => b.flag).length;
-        const loadWhy = !lastW ? "" : `The last 7 days scored ${Math.round(lastW.load)} points over ${lastW.km.toFixed(0)} km` + (ratio ? `, which is ${ratio > 1.1 ? Math.round((ratio - 1) * 100) + "% above" : ratio < 0.9 ? Math.round((1 - ratio) * 100) + "% below" : "in line with"} your recent weekly average of ${Math.round(prevAvg)}. ` : ". ") + (spikes ? `${spikes} week${spikes > 1 ? "s" : ""} (amber) jumped more than 50% above the average before, which is when fatigue and injury risk build. ` : "No sudden spikes: the build has been gradual, which is what you want. ") + "Load counts hard running much more than easy running, so a week of intervals scores far above a week of easy kilometres.";
-        const distBars = wk.map(w => ({ x: w.x, y: Math.round(w.km * 10) / 10, t: `7 days to ${fmtDate(w.x)} · ${w.km.toFixed(1)} km · ${w.n} runs` }));
-        const kmAvg = wk.length ? mean(wk.map(w => w.km)) : 0, zero = wk.filter(w => w.n === 0).length, best = wk.length ? Math.max(...wk.map(w => w.km)) : 0;
-        const distWhy = `You averaged ${kmAvg.toFixed(0)} km a week over the last ${wk.length} weeks, with a best week of ${best.toFixed(0)} km` + (zero ? ` and ${zero} week${zero > 1 ? "s" : ""} with no runs recorded` : "") + ". Consistency matters more than any one big week: steady weeks of similar distance are what build your aerobic base.";
+        const wk = weeksOf(log, 12), done = wk.filter(w => !w.partial), cur = wk.find(w => w.partial);
+        const avgBefore = i => { const p = done.slice(Math.max(0, i - 4), i).map(q => q.load); return p.length ? mean(p) : 0; };
+        const wkLabel = w => "Week of " + fmtDate(w.x, { weekday: "short", day: "numeric", month: "short" });
+        const loadBars = wk.map((w, i) => ({ x: w.x, y: Math.round(w.load), partial: w.partial, flag: !w.partial && avgBefore(i) > 0 && w.load > 1.5 * avgBefore(i), t: `${wkLabel(w)}${w.partial ? " (so far)" : ""} · load ${Math.round(w.load)} · ${w.km.toFixed(0)} km · ${w.n} runs` }));
+        const lastW = done[done.length - 1], prevAvg = done.length > 1 ? avgBefore(done.length - 1) : 0, ratio = prevAvg > 0 && lastW ? lastW.load / prevAvg : null, spikes = loadBars.filter(b => b.flag).length;
+        const loadWhy = !lastW ? "" : `Last week (Mon to Sun) scored ${Math.round(lastW.load)} points over ${lastW.km.toFixed(0)} km` + (ratio ? `, which is ${ratio > 1.1 ? Math.round((ratio - 1) * 100) + "% above" : ratio < 0.9 ? Math.round((1 - ratio) * 100) + "% below" : "in line with"} the average of the 4 weeks before (${Math.round(prevAvg)}). ` : ". ") + (cur ? `This week so far: ${Math.round(cur.load)} points, ${cur.km.toFixed(0)} km (the pale bar, not yet counted in the average). ` : "") + (spikes ? `${spikes} week${spikes > 1 ? "s" : ""} (amber) jumped more than 50% above the average before, which is when fatigue and injury risk build. ` : "No sudden spikes: the build has been gradual, which is what you want. ") + "Load counts hard running much more than easy running, so a week of intervals scores far above a week of easy kilometres.";
+        const distBars = wk.map(w => ({ x: w.x, y: Math.round(w.km * 10) / 10, partial: w.partial, t: `${wkLabel(w)}${w.partial ? " (so far)" : ""} · ${w.km.toFixed(1)} km · ${w.n} runs` }));
+        const kmAvg = done.length ? mean(done.map(w => w.km)) : 0, zero = done.filter(w => w.n === 0).length, best = done.length ? Math.max(...done.map(w => w.km)) : 0;
+        const distWhy = `You averaged ${kmAvg.toFixed(0)} km a week over the last ${done.length} full weeks, with a best week of ${best.toFixed(0)} km` + (zero ? ` and ${zero} week${zero > 1 ? "s" : ""} with no runs recorded` : "") + ". Consistency matters more than any one big week: steady weeks of similar distance are what build your aerobic base.";
         // Efficiency
-        const easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && !(e.temp >= 25));
-        const effPts = easy.map(e => ({ x: e.id, y: e.ef, t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${e.temp != null ? " · " + e.temp + "°C" : ""}` }));
+        const easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(e.temp >= 25)));
+        const effPts = easy.map(e => ({ x: e.id, y: adjEf(e), t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${e.temp != null ? " · " + e.temp + "°C" : ""}${HEAT && e.temp != null ? " · heat-adjusted " + adjEf(e).toFixed(2) : ""}` }));
         let effWhy = "Efficiency is your speed divided by heart rate: how far you travel per heartbeat on steady runs. If it rises over weeks at similar effort, your aerobic engine is improving.";
-        if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `Across ${effPts.length} steady runs, efficiency moved from ${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "That's a real aerobic improvement." : ch <= -3 ? "It has slipped. Look at recent load and heat: more fatigue or warmer weather both lower it." : "That's flat, within normal run-to-run noise (about 3%).") + " Dips usually match hot days, hilly routes or a heavy training week. Runs over 25°C are left out."; }
+        if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `Across ${effPts.length} steady runs, efficiency moved from ${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "That's a real aerobic improvement." : ch <= -3 ? "It has slipped. Look at recent load: more fatigue lowers it." : "That's flat, within normal run-to-run noise (about 3%).") + (HEAT ? ` Values are adjusted to a 15°C day using your own heat effect (see the heat card), so a summer run and a winter run can be compared fairly.` : " Runs over 25°C are left out until there are enough runs across different temperatures to measure your heat effect."); }
+        // Heat
+        const hp = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && e.temp != null);
+        const rng = hp.length ? Math.max(...hp.map(e => e.temp)) - Math.min(...hp.map(e => e.temp)) : 0;
+        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => e.temp))} to ${Math.max(...hp.map(e => e.temp))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with a spread of at least 6°C to measure how heat affects you. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => e.temp)) + " to " + Math.max(...hp.map(e => e.temp)) + "°C" : ""}.`}</p>`, heatWhy = "Heart rate climbs in the heat because your body diverts blood to the skin to cool you. The same pace costs more beats on a hot day, so efficiency drops even when fitness hasn't changed.";
+        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: e.temp, y: e.ef, t: `${fmtDate(e.id)} · ${e.temp}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `In your data each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% of efficiency (${hp.length} runs, ${HEAT.lo} to ${HEAT.hi}°C). A 30°C run is typically ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than the same run at 15°C, so a higher heart rate in summer at the same pace is expected, not a loss of fitness. Efficiency and the weekly explanations allow for this.`; }
         // Reps on target
         const qs = log.filter(e => e.kind === "reps" && e.repsN >= 2);
         const qBars = qs.slice(-12).map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100), t: `${esc(e.title || "Session")} · ${e.repsOk} of ${e.repsN} reps on target${e.meanOff != null ? " · " + (e.meanOff < 0 ? "" : "+") + e.meanOff.toFixed(1) + " s/km vs target" : ""}` }));
@@ -8033,10 +8067,11 @@
         const runs = `<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="pb-1 pr-2 font-medium">Date</th><th class="pr-2 font-medium">Run</th><th class="pr-2 font-medium">Dist</th><th class="pr-2 font-medium">Pace</th><th class="pr-2 font-medium">HR</th><th class="font-medium">Load</th></tr></thead><tbody>${rr}</tbody></table></div>`;
         const fp1 = v => v.toFixed(2), grid = "grid gap-4 lg:grid-cols-2";
         return head + syncBar + tiles + `<div class="space-y-4">${fit}${sums}<div class="${grid}">`
-          + card("Weekly training load", "Each bar is 7 days. Dashed line = your recent weekly average", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy)
-          + card("Weekly distance", "Kilometres run in each 7-day block", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
+          + card("Weekly training load", "Each bar is a week, Monday to Sunday (pale bar = this week so far). Dashed line = average of full weeks", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy)
+          + card("Weekly distance", "Kilometres run in each week, Monday to Sunday", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
           + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
           + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
+          + card("Heat and heart rate", "Each dot is a steady run: temperature against efficiency. The line is your own heat effect", heatBody, heatWhy)
           + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
           + card("Recent runs", "Load = effort points. An hour at threshold pace is 100", runs, "")
           + `</div><p class="text-[11px] text-gray-500">These explanations use what the watch sees: pace, heart rate, heat, hills and load. Sleep, stress and illness aren't visible, so treat causes as likely, not certain. Runs only; gym work isn't included.</p></div>`;
@@ -9129,7 +9164,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.23";
+    const APP_VERSION = "4.24";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
