@@ -7902,7 +7902,7 @@
       function suggest(log) {
         const now = Date.now() / 1000;
         const q = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null && e.id > now - 42 * DAY && !(T(e) != null && T(e) >= 25)).slice(-6);
-        if (q.length < 3) return { tone: "info", text: `Fitness check needs at least 3 analysed quality sessions from the last 6 weeks (you have ${q.length}).` };
+        if (q.length < 3) { const all = log.filter(e => e.kind === "reps" && e.repsN >= 2), old = all.filter(e => e.id <= now - 42 * DAY).length; return { tone: "info", text: `Fitness check needs at least 3 analysed quality sessions from the last 6 weeks. You have ${q.length}` + (all.length ? ` (${all.length} logged in total${old ? ", " + old + " older than 6 weeks" : ""})` : " (none logged yet: a quality session is a run with timed reps that was analysed against a plan day or saved workout)") + ". Easy runs don't count toward this check." }; }
         const off = mean(q.map(e => e.meanOff)), pace = mean(q.map(e => e.repPace || 300));
         const ok = q.reduce((a, e) => a + e.repsOk, 0) / q.reduce((a, e) => a + e.repsN, 0);
         const caveat = " This ignores sessions over 25°C, and hill reps are already adjusted, but check that your recoveries and the day's conditions were normal.";
@@ -7982,6 +7982,27 @@
         return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">${blk("Last 7 days vs your previous 4 weeks", explain(cw, pw, 4, "this week"))}${pm.n >= 3 ? blk("Last 4 weeks vs the 4 before", explain(cm, pm, 1, "this month")) : ""}
           <p class="text-[11px] text-gray-500">Load is minutes × (speed ÷ threshold speed)² scaled so an hour at threshold pace is 100 points, so hard running counts more than easy running. It covers running only, not the gym. These explanations use what the watch sees (pace, heart rate, heat, hills, load). Sleep, stress and illness aren't visible, so treat them as likely causes, not certainties.</p></div>`;
       }
+      // Bring analyses saved in My plans (made before the trends log existed, or by hand) into the log
+      function backfillFromPlans() {
+        const pp = s => { const m = /^(\d+):(\d{2})$/.exec(String(s || "")); return m ? +m[1] * 60 + +m[2] : null; };
+        const ymdOf = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+        let added = 0;
+        loadSavedPlans().forEach(p => (p.weeks || []).forEach(w => (w.days || []).forEach(d => {
+          const rv = d.review; if (!rv || !rv.rows || !d.date) return;
+          const dd = new Date(d.date); if (isNaN(dd)) return; dd.setHours(12, 0, 0, 0);
+          const id = Math.round(dd.getTime() / 1000), key = ymdOf(id), reps = rv.rows.filter(r => typeof r.n === "number" && r.dev != null);
+          if (reps.length < 2) return;
+          const offs = reps.map(r => { const a = pp(r.actual), t = String(r.target || "").split("–").map(pp); return a != null && t[0] != null ? a - (t[0] + (t.length > 1 && t[1] != null ? t[1] : t[0])) / 2 : null; }).filter(v => v != null);
+          const existing = RunLog.load().filter(e => ymdOf(e.id) === key);
+          if (existing.some(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null)) return;
+          const sm = rv.summary || {}, f = { kind: "reps", title: d.title || "Quality session", repsN: reps.length, repsOk: reps.filter(r => r.ok).length, meanOff: offs.length ? Math.round(mean(offs) * 10) / 10 : null, repPace: Math.round(mean(reps.map(r => pp(r.actual)).filter(v => v != null) || [240])), m: 1 };
+          if (f.meanOff == null) return;
+          if (existing.length) RunLog.add(Object.assign({ id: existing[0].id }, f));
+          else RunLog.add(Object.assign({ id, bf: true, date: new Date(id * 1000).toISOString(), dist: Math.round(sm.dist || 0), time: Math.round(sm.time || 0), pace: Math.round(sm.pace || 0), hr: sm.hr || null }, f));
+          added++;
+        })));
+        return added;
+      }
       async function sync(setStatus, range) {
         const G = window.MatRobGarmin; if (!G) throw new Error("Garmin isn't connected.");
         const RR = window.__rr, done = RunLog.load(), first = !done.some(e => e.ref), runs = await G.runs(setStatus, range > 10 ? range : first ? 56 : 10);
@@ -7997,7 +8018,8 @@
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
-          const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120);
+          const dkey = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+          const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120 || (e.bf && dkey(e.id) === dkey(act.start)));
           if (ex && ex.m !== undefined && !(ex.m === 0 && cand)) { RunLog.add({ id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) }); continue; }
           const hit = cand;
           let plan = [];
@@ -8182,6 +8204,7 @@
         syncing = false;
       }
       function open() {
+        try { backfillFromPlans(); } catch (e) {}
         render(); Weather.fill().then(n => { if (n && document.getElementById("viewFitness") && !document.getElementById("viewFitness").classList.contains("hidden")) render(); });
         const G = window.MatRobGarmin, last = +(localStorage.getItem("mrLastSync") || 0);
         if (G && G.connected() && Date.now() - last > 30 * 60000) runSync(true);
@@ -9256,7 +9279,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.27";
+    const APP_VERSION = "4.28";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
