@@ -7498,7 +7498,7 @@
               if (v[253] != null) lastTs = v[253];
               const sp = v[73] != null ? v[73] / 1000 : v[6] != null ? v[6] / 1000 : null;
               const alt = v[78] != null ? v[78] / 5 - 500 : v[2] != null ? v[2] / 5 - 500 : null;
-              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4], la: v[0] != null ? v[0] * 180 / 2147483648 : null, lo: v[1] != null ? v[1] * 180 / 2147483648 : null, pw: v[7], vo: v[39] != null ? v[39] / 10 : null, gct: v[41] != null ? v[41] / 10 : null, cf: v[53] != null ? v[53] / 128 : 0 });
+              recs.push({ t: v[253] != null ? v[253] + 631065600 : null, d: v[5] != null ? v[5] / 100 : null, hr: v[3], sp, alt, temp: v[13], cad: v[4], la: v[0] != null ? v[0] * 180 / 2147483648 : null, lo: v[1] != null ? v[1] * 180 / 2147483648 : null });
             } else if (d.gm === 19) {
               laps.push({ start: v[2] != null ? v[2] + 631065600 : null, elapsed: (v[7] || 0) / 1000, timer: (v[8] || 0) / 1000, dist: (v[9] || 0) / 100, hr: v[15], maxhr: v[16], intensity: v[24], stepIdx: v[71] });
             }
@@ -7756,21 +7756,9 @@
             i = j; }
           log.load = Math.round(load);
         } catch {}
-        try {   // running form: cadence, stride, power, ground contact (only where the watch recorded them)
-          const mv = act.recs.filter(r => r.cad > 55 && (r.cad + (r.cf || 0)) * 2 >= 130);
-          if (mv.length > 60) {
-            log.cad = Math.round(mean(mv.map(r => (r.cad + (r.cf || 0)) * 2)));
-            const st = mv.filter(r => r.sp > 1.5); if (st.length > 30) log.stride = Math.round(mean(st.map(r => r.sp * 60 / ((r.cad + (r.cf || 0)) * 2))) * 100) / 100;
-          }
-          const pw = act.recs.filter(r => r.pw > 50).map(r => r.pw); if (pw.length > 60) log.pw = Math.round(mean(pw));
-          const gc = act.recs.filter(r => r.gct > 100 && r.gct < 500).map(r => r.gct); if (gc.length > 60) log.gct = Math.round(mean(gc));
-          const vo = act.recs.filter(r => r.vo > 20 && r.vo < 200).map(r => r.vo); if (vo.length > 60) log.vo = Math.round(mean(vo) * 10) / 10;
-          if (reps && work.length >= 2) { const f = eff(work[0].m), l = eff(work[work.length - 1].m); log.repFade = Math.round((l - f) / f * 1000) / 10; }
-        } catch {}
         log.hrh = hrHist(act); log.lat = act.lat; log.lon = act.lon; log.dur = Math.round(act.time);
         if (summary.hr) { log.ef = Math.round(1000 / overallPace * 60 / summary.hr * 100) / 100; }
-        if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.time > 0 && B.time > 0) log.fade = Math.round((B.pace - A.pace) / A.pace * 1000) / 10;
-          if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
+        if (!reps && summary.hr && act.dist > 3000) { const R = act.recs.filter(r => r.d >= act.recs[0].d + 600), md = (R[0].d + R[R.length - 1].d) / 2, A = metrics(R.filter(r => r.d <= md)), B = metrics(R.filter(r => r.d >= md)); if (A && B && A.hr && B.hr) log.drift = Math.round(((A.dist / A.time / A.hr) - (B.dist / B.time / B.hr)) / (A.dist / A.time / A.hr) * 1000) / 10; }
         return { summary, lines, rows, exact: m.exact, log };
       }
 
@@ -7914,13 +7902,12 @@
       function suggest(log) {
         const now = Date.now() / 1000;
         const q = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.meanOff != null && e.id > now - 42 * DAY && !(T(e) != null && T(e) >= 25)).slice(-6);
-        if (q.length < 3) { const all = log.filter(e => e.kind === "reps" && e.repsN >= 2), old = all.filter(e => e.id <= now - 42 * DAY).length; return { tone: "info", text: `Fitness check needs at least 3 analysed quality sessions from the last 6 weeks. You have ${q.length}` + (all.length ? ` (${all.length} logged in total${old ? ", " + old + " older than 6 weeks" : ""})` : " (none logged yet: a quality session is a run with timed reps that was analysed against a plan day or saved workout)") + ". Easy runs don't count toward this check." }; }
+        if (q.length < 3) { const old = log.filter(e => e.kind === "reps" && e.repsN >= 2 && e.id <= now - 42 * DAY).length; return { tone: "info", text: `Needs 3 quality sessions from the last 6 weeks. You have ${q.length}${old ? " (" + old + " older)" : ""}.` }; }
         const off = mean(q.map(e => e.meanOff)), pace = mean(q.map(e => e.repPace || 300));
-        const ok = q.reduce((a, e) => a + e.repsOk, 0) / q.reduce((a, e) => a + e.repsN, 0);
-        const caveat = " This ignores sessions over 25°C, and hill reps are already adjusted, but check that your recoveries and the day's conditions were normal.";
-        if (off <= -3) { const pc = Math.round(Math.abs(off) / pace * 1000) / 10; return { tone: "up", text: `Across your last ${q.length} quality sessions you ran about ${Math.abs(Math.round(off))} s/km faster than prescribed (${Math.round(ok * 100)}% of reps on target). Your fitness may have improved. Consider updating your race time or fitness input so the plan paces are about ${pc}% quicker.` + caveat }; }
-        if (off >= 4 && ok < 0.6) { const pc = Math.round(off / pace * 1000) / 10; return { tone: "down", text: `Across your last ${q.length} quality sessions you ran about ${Math.round(off)} s/km slower than prescribed (only ${Math.round(ok * 100)}% of reps on target). The paces may be about ${pc}% too hard right now. Consider easing the target, or check sleep, fuel and recoveries.` + caveat }; }
-        return { tone: "ok", text: `Across your last ${q.length} quality sessions you averaged ${Math.abs(off) < 1 ? "right on" : Math.round(Math.abs(off)) + " s/km " + (off < 0 ? "faster than" : "slower than")} target with ${Math.round(ok * 100)}% of reps on target. The plan paces look well matched to you.` };
+        const ok = Math.round(q.reduce((a, e) => a + e.repsOk, 0) / q.reduce((a, e) => a + e.repsN, 0) * 100);
+        if (off <= -3) { const pc = Math.round(Math.abs(off) / pace * 1000) / 10; return { tone: "up", text: `You ran about ${Math.abs(Math.round(off))} s/km faster than prescribed over your last ${q.length} quality sessions (${ok}% of reps on target). Your fitness may have improved: update your fitness input to make paces about ${pc}% quicker.` }; }
+        if (off >= 4 && ok < 60) { const pc = Math.round(off / pace * 1000) / 10; return { tone: "down", text: `You ran about ${Math.round(off)} s/km slower than prescribed over your last ${q.length} quality sessions (${ok}% on target). Paces may be about ${pc}% too hard right now.` }; }
+        return { tone: "ok", text: `Your last ${q.length} quality sessions averaged ${Math.abs(off) < 1 ? "right on target" : Math.round(Math.abs(off)) + " s/km " + (off < 0 ? "faster" : "slower") + " than target"}, with ${ok}% of reps on target. Paces look right for you.` };
       }
       function chart(title, pts, fmt, goodUp) {
         if (pts.length < 2) return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div class="text-xs font-semibold">${title}</div><div class="text-[11px] text-gray-500 mt-1">Needs 2 or more runs.</div></div>`;
@@ -7964,28 +7951,29 @@
       function explain(c, p, per, unit) {   // c = current period, p = previous periods averaged (per = how many previous periods)
         const L = [];
         if (c.n < 2) return ["Not enough runs " + unit + " to say much yet."];
-        const pl = p.load / per, pk = p.km / per, hasP = p.n >= 3;
-        if (!hasP) return [`Load ${unit}: ${Math.round(c.load)} points over ${c.km.toFixed(0)} km. More history is needed to compare.`];
-        const ratio = pl > 0 ? c.load / pl : null;
+        const pl = p.load / per, hasP = p.n >= 3;
+        if (!hasP) return [`Load ${unit}: ${Math.round(c.load)} points over ${c.km.toFixed(0)} km. Needs more history to compare.`];
+        const ratio = pl > 0 ? c.load / pl : null, pc = r => Math.round(Math.abs(r - 1) * 100);
         if (ratio != null) {
-          if (ratio > 1.5) L.push(`Load is up ${Math.round((ratio - 1) * 100)}% on your usual (${Math.round(c.load)} points against about ${Math.round(pl)}). That's a big jump, and sharp ramps are when fatigue and injury risk build. Consider an easier week next.`);
-          else if (ratio > 1.25) L.push(`Load is up ${Math.round((ratio - 1) * 100)}% on your usual. A solid build. Fine if planned, but don't add more on top.`);
-          else if (ratio < 0.7) L.push(`Load is down ${Math.round((1 - ratio) * 100)}% on your usual. Good if this was a planned easy week or taper. If it wasn't, check what got in the way.`);
-          else L.push(`Load is steady (${Math.round(c.load)} points, about ${Math.round(pl)} usual). Consistent training is what builds fitness.`);
+          if (ratio > 1.5) L.push(`Load is up ${pc(ratio)}% on usual (${Math.round(c.load)} vs ${Math.round(pl)}). That's a big jump: consider an easier week.`);
+          else if (ratio > 1.25) L.push(`Load is up ${pc(ratio)}% on usual. A solid build.`);
+          else if (ratio < 0.7) L.push(`Load is down ${pc(ratio)}% on usual. Fine for an easy week or taper.`);
+          else L.push(`Load is steady (${Math.round(c.load)} vs ${Math.round(pl)} usual).`);
         }
+        const warmer = c.temp != null && p.temp != null && c.temp - p.temp >= 4;
         if (c.ef && p.ef) {
-          const ch = (c.ef - p.ef) / p.ef * 100, hot = c.temp != null && p.temp != null && c.temp - p.temp >= 4;
-          if (ch >= 3) L.push(`Easy-run efficiency is up ${ch.toFixed(0)}%: you're moving faster for the same heartbeats. Aerobic fitness looks to be improving.`);
-          else if (ch <= -3) L.push(`Easy-run efficiency is down ${Math.abs(ch).toFixed(0)}%. ` + (hot ? `It was about ${Math.round(c.temp - p.temp)}°C warmer ${unit}, so heat is the most likely cause, not lost fitness.` : ratio > 1.2 ? "Load rose at the same time, so fatigue is the likely cause. It usually bounces back after an easier few days." : "Nothing in the data explains it (not hotter, load not up), so watch the next " + (unit.includes("week") ? "week" : "month") + ". Sleep, stress or illness can do this and I can't see them."));
-          else L.push("Easy-run efficiency is flat. Changes under about 3% are normal run-to-run noise.");
+          const ch = (c.ef - p.ef) / p.ef * 100;
+          if (ch >= 3) L.push(`Easy-run efficiency is up ${ch.toFixed(0)}%: you're fitter.`);
+          else if (ch <= -3) L.push(`Easy-run efficiency is down ${Math.abs(ch).toFixed(0)}%. ` + (warmer ? "Warmer weather is the likely cause." : ratio > 1.2 ? "Higher load: likely fatigue." : "No clear cause, so watch the next one."));
+          else L.push("Easy-run efficiency is flat (normal noise).");
         }
         if (c.ok != null && p.ok != null) {
           const d = (c.ok - p.ok) * 100;
-          if (d <= -15) L.push(`Reps on target dropped from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. ` + (ratio > 1.25 ? "That's likely fatigue from the load increase." : c.temp != null && p.temp != null && c.temp - p.temp >= 4 ? "It was warmer, which makes pace harder to hold." : "If it continues, the paces may be too hard for now."));
-          else if (d >= 15) L.push(`Reps on target rose from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%. You're handling the sessions better.`);
+          if (d <= -15) L.push(`Reps on target fell from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%.` + (ratio > 1.25 ? " Likely fatigue from the higher load." : warmer ? " It was warmer." : ""));
+          else if (d >= 15) L.push(`Reps on target rose from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%.`);
         }
-        const RC = recov(); if (RC && RC.flags.length >= 1 && (/this week|last week/.test(unit)) && ((c.ef && p.ef && (c.ef - p.ef) / p.ef <= -0.03) || (c.ok != null && p.ok != null && c.ok - p.ok <= -0.15) || (ratio != null && ratio > 1.25))) L.push(`Your watch data fits this: ${RC.flags.join("; ")}.`);
-        if (c.drift != null && c.drift >= 5) L.push(`Your easy runs drifted ${c.drift.toFixed(0)}% on average (heart rate rising at the same pace). Under about 5% is normal; higher can mean heat, fatigue or fuelling.`);
+        const RC = recov(); if (RC && RC.flags.length >= 1 && (/this week|last week/.test(unit)) && ((c.ef && p.ef && (c.ef - p.ef) / p.ef <= -0.03) || (c.ok != null && p.ok != null && c.ok - p.ok <= -0.15) || (ratio != null && ratio > 1.25))) L.push(`Your watch agrees: ${RC.flags.join("; ")}.`);
+        if (c.drift != null && c.drift >= 5) L.push(`Heart rate drifted ${c.drift.toFixed(0)}% on easy runs. Over 5% can mean heat or fatigue.`);
         return L;
       }
       function summaryHtml(log) {
@@ -8028,15 +8016,14 @@
         for (const r of runs) {
           const day = dayOf(r), cand = candidate(day), have = done.find(e => e.ref === r.file);
           // already complete: has zones data, location, and was checked against the plan (or there is still no plan day to match)
-          if (have && have.hrh && have.lat !== undefined && have.m !== undefined && have.fv && !(have.m === 0 && cand)) continue;
+          if (have && have.hrh && have.lat !== undefined && have.m !== undefined && !(have.m === 0 && cand)) continue;
           setStatus("Analysing " + (r.name || "run") + "…");
           const f = await G.file(r.file);
           const act = /\.tcx$/i.test(f.name) ? RR.parseTcx(new TextDecoder().decode(f.buf)) : RR.parseFit(f.buf);
           const dkey = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
           const ex = RunLog.load().find(e => Math.abs(e.id - act.start) < 120 || (e.bf && dkey(e.id) === dkey(act.start)));
           if (ex && ex.m !== undefined && !(ex.m === 0 && cand)) {
-            const fx = { id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time), fv: 1 };
-            try { const q = RR.analyse(act, [], {}).log; ["cad", "stride", "pw", "gct", "vo"].forEach(k => { if (q[k] != null) fx[k] = q[k]; }); if (ex.kind === "steady" && q.fade != null) fx.fade = q.fade; } catch {}
+            const fx = { id: ex.id, ref: r.file, hrh: RR.hrHist(act), lat: act.lat, lon: act.lon, dur: Math.round(act.time) };
             RunLog.add(fx); continue;
           }
           const hit = cand;
@@ -8044,7 +8031,7 @@
           if (hit) { try { plan = RR.parseDay({ steps: hit.steps, km: hit.km, type: hit.type || "run" }).steps; } catch { plan = []; } }
           const res = RR.analyse(act, plan, { title: hit ? hit.title : (r.name || "Run") });
           if (!hit) res.lines = res.lines.filter(l => !/wasn't recorded as a structured/.test(l));
-          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run"); res.log.m = hit ? 1 : 0; res.log.fv = 1;
+          res.log.ref = r.file; res.log.title = hit ? hit.title : (r.name || "Run"); res.log.m = hit ? 1 : 0;
           RunLog.add(res.log); n++;
           if (hit && !hit.review) { hit.review = { at: new Date().toISOString(), file: (r.name || "Run") + " · " + day, summary: res.summary, lines: res.lines, rows: res.rows }; changed = true; matched++; }
           else if (hit) matched++;
@@ -8137,9 +8124,9 @@
         const bars = sl.map(d => ({ x: d.t, y: Math.round(d.sleepH * 10) / 10, t: `${fmtDate(d.t, { weekday: "short", day: "numeric", month: "short" })} · ${d.sleepH.toFixed(1)} h${d.sleepScore != null ? " · score " + d.sleepScore : ""}${d.deepH ? " · deep " + d.deepH.toFixed(1) + " h" : ""}` }));
         const base = hv.length ? mean(hv.map(d => d.hrvLow != null && d.hrvHigh != null ? (d.hrvLow + d.hrvHigh) / 2 : null).filter(x => x != null) || [0]) : 0;
         const hvPts = hv.map(d => ({ x: d.t, y: d.hrv, t: `${fmtDate(d.t)} · HRV ${d.hrv} ms${d.hrvStatus ? " · " + d.hrvStatus : ""}` })), rhPts = rh.map(d => ({ x: d.t, y: d.rhr, t: `${fmtDate(d.t)} · resting ${d.rhr} bpm` }));
-        let why = "Sleep, heart-rate variability (HRV) and resting heart rate show how well you're absorbing training. Sleep and HRV falling, or resting heart rate rising, together mean more strain.";
+        let why = "Falling sleep and HRV, or rising resting heart rate, mean more strain.";
         if (R) {
-          why = (R.sleep7 != null ? `Over the last 7 nights you averaged ${R.sleep7.toFixed(1)} h of sleep${R.sleep28 != null ? ` (${R.sleep28.toFixed(1)} h over 4 weeks)` : ""}. ` : "") + (R.hrv7 != null ? `Average overnight HRV was ${Math.round(R.hrv7)} ms. ` : "") + (R.rhr7 != null ? `Resting heart rate averaged ${Math.round(R.rhr7)} bpm${R.rhr28 != null ? ` (${Math.round(R.rhr28)} over 4 weeks)` : ""}. ` : "") + (R.flags.length ? `Signs of strain: ${R.flags.join("; ")}. ${R.flags.length >= 2 ? "With more than one sign together, consider an easier day or two." : "One sign alone is worth watching, not acting on."}` : "Nothing here points to unusual strain, so you look well recovered.");
+          why = `7-night averages: ` + [R.sleep7 != null ? `sleep ${R.sleep7.toFixed(1)} h` : null, R.hrv7 != null ? `HRV ${Math.round(R.hrv7)} ms` : null, R.rhr7 != null ? `resting HR ${Math.round(R.rhr7)} bpm` : null].filter(Boolean).join(", ") + ". " + (R.flags.length ? `Signs of strain: ${R.flags.join("; ")}.` + (R.flags.length >= 2 ? " Consider an easier day or two." : "") : "No signs of strain.");
         }
         const mt = loadW().metrics || {}, tiles = [mt.vo2max ? ["VO2max", mt.vo2max, "Garmin estimate"] : null, mt.race5k ? ["5K", fmtHMS(mt.race5k), "Garmin predicts"] : null, mt.race10k ? ["10K", fmtHMS(mt.race10k), "Garmin predicts"] : null, mt.racehalf ? ["Half", fmtHMS(mt.racehalf), "Garmin predicts"] : null, mt.racemarathon ? ["Marathon", fmtHMS(mt.racemarathon), "Garmin predicts"] : null].filter(Boolean);
         const lastRd = D.filter(d => d.readiness != null).slice(-1)[0];
@@ -8148,19 +8135,6 @@
         return card("Recovery and readiness", "Sleep, HRV and resting heart rate from your watch", (bars.length >= 2 ? sub("Sleep per night (hours)") + barChart({ bars, avg: mean(bars.map(b => b.y)), avgLabel: "average", fmt: v => Math.round(v), label: "Sleep per night" }) : "") + (hvPts.length >= 3 ? sub("Overnight HRV (ms)") + lineChart({ pts: hvPts, fmt: v => v.toFixed(0), ref: base ? { v: base, label: "your normal" } : null, label: "HRV" }) : "") + (rhPts.length >= 3 ? sub("Resting heart rate (bpm)") + lineChart({ pts: rhPts, fmt: v => v.toFixed(0), label: "Resting heart rate" }) : "") + (tiles.length || lastRd ? sub("Garmin's own estimates") + tl : ""), why);
       }
       const fmtHMS = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
-      function formCard(log) {
-        const st = log.filter(e => e.kind === "steady" && e.dist >= 4000), cad = st.filter(e => e.cad).map(e => ({ x: e.id, y: e.cad, t: `${fmtDate(e.id)} · ${e.cad} steps/min` })), str = st.filter(e => e.stride).map(e => ({ x: e.id, y: e.stride, t: `${fmtDate(e.id)} · stride ${e.stride.toFixed(2)} m` })), fade = st.filter(e => e.fade != null).map(e => ({ x: e.id, y: e.fade, t: `${fmtDate(e.id)} · ${e.fade >= 0 ? "+" : ""}${e.fade.toFixed(1)}% slower in the second half` }));
-        if (cad.length < 3 && fade.length < 3) return "";
-        const pw = log.filter(e => e.pw), gc = log.filter(e => e.gct), sub = h => `<div class="text-xs font-semibold text-gray-500 mt-4 mb-1">${h}</div>`;
-        let why = "Form numbers describe how you run, not how fit you are. Changes over weeks matter more than any single run.";
-        const parts = [];
-        if (cad.length >= 6) { const a = mean(cad.slice(0, Math.floor(cad.length / 2)).map(p => p.y)), b = mean(cad.slice(-Math.floor(cad.length / 2)).map(p => p.y)); parts.push(`Cadence on steady runs moved from ${Math.round(a)} to ${Math.round(b)} steps per minute.`); }
-        if (str.length >= 6) { const a = mean(str.slice(0, Math.floor(str.length / 2)).map(p => p.y)), b = mean(str.slice(-Math.floor(str.length / 2)).map(p => p.y)); parts.push(`Stride length moved from ${a.toFixed(2)} to ${b.toFixed(2)} m.`); }
-        if (fade.length >= 3) { const l = fade.slice(-5), m = mean(l.map(p => p.y)); parts.push(`Your last ${l.length} steady runs got ${m >= 0 ? m.toFixed(1) + "% slower" : Math.abs(m).toFixed(1) + "% faster"} in the second half. ` + (m > 3 ? "Consistent fading usually means starting too fast or limited endurance for that distance." : m < -3 ? "Getting faster through the run (negative splits) is good pacing, if the effort felt controlled." : "That's even pacing.")); }
-        if (pw.length) parts.push(`Average running power ${Math.round(mean(pw.map(e => e.pw)))} W.`); if (gc.length) parts.push(`Ground contact time ${Math.round(mean(gc.map(e => e.gct)))} ms.`);
-        if (parts.length) why = parts.join(" ");
-        return card("Running form and pacing", "Cadence, stride length and pace fade on steady runs of 4 km or more", (cad.length >= 3 ? sub("Cadence (steps per minute)") + lineChart({ pts: cad.slice(-40), fmt: v => v.toFixed(0), label: "Cadence" }) : "") + (str.length >= 3 ? sub("Stride length (m)") + lineChart({ pts: str.slice(-40), fmt: v => v.toFixed(2), label: "Stride length" }) : "") + (fade.length >= 3 ? sub("Pace fade: second half vs first (%, above 0 = slower)") + lineChart({ pts: fade.slice(-40), fmt: v => v.toFixed(0) + "%", ref: { v: 0, label: "even" }, label: "Pace fade" }) : ""), why);
-      }
       // ---- Heart-rate profile and zones ----
       const HRKEY = "mrHrProfile";
       const loadHr = () => { try { return JSON.parse(localStorage.getItem(HRKEY) || "{}"); } catch { return {}; } };
@@ -8178,7 +8152,7 @@
         const hp = loadHr(), est = estMax(log), wr = wDays().filter(d => d.rhr != null && d.t > Date.now() / 1000 - 14 * DAY).map(d => d.rhr).sort((a, b) => a - b), wrest = wr.length >= 5 ? wr[Math.floor(wr.length / 2)] : null, max = hp.max || est, rest = hp.rest || wrest || null, conn = window.MatRobGarmin && window.MatRobGarmin.connected();
         const inp = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" min="30" max="230" value="${v || ""}" placeholder="${ph}" class="w-24 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm">`;
         let body = `<div class="flex flex-wrap items-end gap-3"><label class="text-xs text-gray-500">Max HR (bpm)<br>${inp("hrMax", hp.max, est ? "est. " + est : "e.g. 190")}</label><label class="text-xs text-gray-500">Resting HR (bpm)<br>${inp("hrRest", hp.rest, "e.g. 50")}</label>${conn ? `<button type="button" id="hrGarmin" class="rounded-xl border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm font-semibold">Get resting HR from Garmin</button>` : ""}</div><p id="hrStatus" class="text-xs text-gray-500 mt-2">${max ? `Using max ${max} bpm${hp.max ? "" : " (estimated from the second-highest peak in your last 6 months of runs)"}${rest ? ` and resting ${rest} bpm${hp.rest ? "" : " (median of your last 2 weeks from Garmin)"}, so zones use heart-rate reserve.` : ". Add a resting heart rate for more accurate zones."}` : "Enter your max heart rate, or sync a few months of runs and it will be estimated."} An estimate from runs can read low unless you've run a hard finish, so overwrite it if you know your true max.</p>`;
-        let why = "Zones split your heart rate into effort bands. Most of your running should sit in Zones 1 and 2, with a small share in Zones 4 and 5 on quality days.";
+        let why = "Most of your running should be in Zones 1–2.";
         if (max) {
           const Z = zonesOf(max, rest);
           body += `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="py-1 pr-2 font-medium">Zone</th><th class="pr-2 font-medium">Effort</th><th class="font-medium">Heart rate</th></tr></thead><tbody>${Z.map(z => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1 pr-2 font-semibold">Z${z.z}</td><td class="pr-2">${z.n}</td><td>${z.lo}–${z.hi} bpm</td></tr>`).join("")}</tbody></table></div>`;
@@ -8189,9 +8163,9 @@
             const share = i => cur[i] / tot * 100, cols = ["#94a3b8", "#60a5fa", "#4ade80", "#fbbf24", "#f87171"];
             body += `<div class="mt-4 text-xs font-semibold text-gray-500">Time in zones, last 4 weeks (${(tot / 3600).toFixed(1)} h)</div><div class="flex h-6 rounded-lg overflow-hidden mt-1" role="img" aria-label="Time in heart-rate zones">${cur.map((v, i) => v ? `<div style="width:${share(i).toFixed(1)}%;background:${cols[i]}" title="Z${i + 1}: ${Math.round(share(i))}%"></div>` : "").join("")}</div><div class="flex justify-between text-[11px] mt-1">${cur.map((v, i) => `<span><span style="color:${cols[i]}">■</span> Z${i + 1} ${Math.round(share(i))}%</span>`).join("")}</div>`;
             const easyS = share(0) + share(1), hard = share(3) + share(4), chg = tp > 1800 ? (hard - (prev[3] + prev[4]) / tp * 100) : null;
-            why = `${Math.round(easyS)}% of your running time was in Zones 1–2 and ${Math.round(hard)}% in Zones 4–5. ` + (easyS < 65 ? "That's a lot of moderate-to-hard time. Many runners get more from easier easy days, with the hard days kept properly hard." : easyS > 90 ? "That's very easy-heavy. Fine in a base phase, but add some quality if you're racing soon." : "That's a healthy spread: mostly easy, with a smaller share of hard running.") + (chg != null && Math.abs(chg) >= 5 ? ` Hard time ${chg > 0 ? "rose" : "fell"} ${Math.abs(Math.round(chg))} points on the 4 weeks before.` : "") + " Heat lifts heart rate, so a hot month can push time into higher zones at the same pace.";
-          } else why = "Time in zones needs heart-rate data from at least half an hour of running in the last 4 weeks.";
-          if (missing) why += ` ${missing} recent run${missing > 1 ? "s" : ""} were analysed before zones existed. Sync with 6 months selected once to fill them in.`;
+            why = `${Math.round(easyS)}% of your time was in Zones 1–2 and ${Math.round(hard)}% in Zones 4–5. ` + (easyS < 65 ? "That's a lot of moderate-to-hard running." : easyS > 90 ? "Very easy-heavy: fine for a base phase." : "A healthy spread.") + (chg != null && Math.abs(chg) >= 5 ? ` Hard time ${chg > 0 ? "rose" : "fell"} ${Math.abs(Math.round(chg))} points on the 4 weeks before.` : "");
+          } else why = "Time in zones needs at least half an hour of heart-rate data in the last 4 weeks.";
+          if (missing) why += ` ${missing} recent run${missing > 1 ? "s" : ""} need a 6-month sync to add zone data.`;
         }
         return card("Heart-rate zones", "Set from your own max and resting heart rate", body, why);
       }
@@ -8217,29 +8191,29 @@
         const wkLabel = w => "Week of " + fmtDate(w.x, { weekday: "short", day: "numeric", month: "short" });
         const loadBars = wk.map((w, i) => ({ x: w.x, y: Math.round(w.load), partial: w.partial, flag: !w.partial && avgBefore(i) > 0 && w.load > 1.5 * avgBefore(i), t: `${wkLabel(w)}${w.partial ? " (so far)" : ""} · load ${Math.round(w.load)} · ${w.km.toFixed(0)} km · ${w.n} runs` }));
         const lastW = done[done.length - 1], prevAvg = done.length > 1 ? avgBefore(done.length - 1) : 0, ratio = prevAvg > 0 && lastW ? lastW.load / prevAvg : null, spikes = loadBars.filter(b => b.flag).length;
-        const loadWhy = !lastW ? "" : `Last week (Mon to Sun) scored ${Math.round(lastW.load)} points over ${lastW.km.toFixed(0)} km` + (ratio ? `, which is ${ratio > 1.1 ? Math.round((ratio - 1) * 100) + "% above" : ratio < 0.9 ? Math.round((1 - ratio) * 100) + "% below" : "in line with"} the average of the 4 weeks before (${Math.round(prevAvg)}). ` : ". ") + (cur ? `This week so far: ${Math.round(cur.load)} points, ${cur.km.toFixed(0)} km (the pale bar, not yet counted in the average). ` : "") + (spikes ? `${spikes} week${spikes > 1 ? "s" : ""} (amber) jumped more than 50% above the average before, which is when fatigue and injury risk build. ` : "No sudden spikes: the build has been gradual, which is what you want. ") + "Load counts hard running much more than easy running, so a week of intervals scores far above a week of easy kilometres.";
+        const loadWhy = !lastW ? "" : `Last week: ${Math.round(lastW.load)} points over ${lastW.km.toFixed(0)} km` + (ratio ? (ratio > 1.1 ? `, ${Math.round((ratio - 1) * 100)}% above` : ratio < 0.9 ? `, ${Math.round((1 - ratio) * 100)}% below` : ", about the same as") + ` your usual ${Math.round(prevAvg)}.` : ".") + (cur ? ` This week so far: ${Math.round(cur.load)}.` : "") + (spikes ? " Amber bars jumped over 50% in a week." : "");
         const distBars = wk.map(w => ({ x: w.x, y: Math.round(w.km * 10) / 10, partial: w.partial, t: `${wkLabel(w)}${w.partial ? " (so far)" : ""} · ${w.km.toFixed(1)} km · ${w.n} runs` }));
         const kmAvg = done.length ? mean(done.map(w => w.km)) : 0, zero = done.filter(w => w.n === 0).length, best = done.length ? Math.max(...done.map(w => w.km)) : 0;
-        const distWhy = `You averaged ${kmAvg.toFixed(0)} km a week over the last ${done.length} full weeks, with a best week of ${best.toFixed(0)} km` + (zero ? ` and ${zero} week${zero > 1 ? "s" : ""} with no runs recorded` : "") + ". Consistency matters more than any one big week: steady weeks of similar distance are what build your aerobic base.";
+        const distWhy = `You average ${kmAvg.toFixed(0)} km a week (best ${best.toFixed(0)} km).` + (zero ? ` ${zero} week${zero > 1 ? "s" : ""} with no runs.` : "");
         // Efficiency
         const easy = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && (HEAT || !(T(e) >= 25)));
         const effPts = easy.map(e => ({ x: e.id, y: adjEf(e), t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${T(e) != null ? " · " + T(e) + "°C" : ""}${HEAT && T(e) != null ? " · heat-adjusted " + adjEf(e).toFixed(2) : ""}` }));
-        let effWhy = "Efficiency is your speed divided by heart rate: how far you travel per heartbeat on steady runs. If it rises over weeks at similar effort, your aerobic engine is improving.";
-        if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `Across ${effPts.length} steady runs, efficiency moved from ${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "That's a real aerobic improvement." : ch <= -3 ? "It has slipped. Look at recent load: more fatigue lowers it." : "That's flat, within normal run-to-run noise (about 3%).") + (HEAT ? ` Values are adjusted to a 15°C day using your own heat effect (see the heat card), so a summer run and a winter run can be compared fairly.` : " Runs over 25°C are left out until there are enough runs across different temperatures to measure your heat effect."); }
+        let effWhy = "Higher means more distance per heartbeat, so fitter.";
+        if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "Your aerobic fitness is improving." : ch <= -3 ? "It has slipped: check recent load and sleep." : "Flat, which is normal noise.") + (HEAT ? " Adjusted to a 15°C day." : ""); }
         // Heat
         const hp = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && T(e) != null);
         const rng = hp.length ? Math.max(...hp.map(e => T(e))) - Math.min(...hp.map(e => T(e))) : 0;
-        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => T(e)))} to ${Math.max(...hp.map(e => T(e)))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with weather recorded and a spread of at least 6°C to measure how heat affects you. Temperatures come from the weather at your run's location. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => T(e))) + " to " + Math.max(...hp.map(e => T(e))) + "°C" : ""}.`}</p>`, heatWhy = "Heart rate climbs in the heat because your body diverts blood to the skin to cool you. The same pace costs more beats on a hot day, so efficiency drops even when fitness hasn't changed.";
-        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: T(e), y: e.ef, t: `${fmtDate(e.id)} · ${T(e)}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `Using the air temperature at your run location, each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% of efficiency (${hp.length} runs, ${HEAT.lo} to ${HEAT.hi}°C). A 30°C run is typically ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than the same run at 15°C, so a higher heart rate in summer at the same pace is expected, not a loss of fitness. Efficiency and the weekly explanations allow for this.`; }
+        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => T(e)))} to ${Math.max(...hp.map(e => T(e)))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with weather recorded and a spread of at least 6°C to measure how heat affects you. Temperatures come from the weather at your run's location. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => T(e))) + " to " + Math.max(...hp.map(e => T(e))) + "°C" : ""}.`}</p>`, heatWhy = "Hotter runs cost more heartbeats at the same pace.";
+        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: T(e), y: e.ef, t: `${fmtDate(e.id)} · ${T(e)}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `Each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% efficiency, so a 30°C run is about ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than at 15°C. A higher summer heart rate is expected. Efficiency is adjusted for this.`; }
         // Reps on target
         const qs = log.filter(e => e.kind === "reps" && e.repsN >= 2);
         const qBars = qs.slice(-12).map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100), t: `${esc(e.title || "Session")} · ${e.repsOk} of ${e.repsN} reps on target${e.meanOff != null ? " · " + (e.meanOff < 0 ? "" : "+") + e.meanOff.toFixed(1) + " s/km vs target" : ""}` }));
-        let qWhy = "A rep counts as on target when it lands within 2 s/km of the planned pace range. Higher is better, and consistent sessions matter more than one great one.";
-        if (qBars.length >= 3) { const lastN = qs.slice(-4), avgOk = mean(lastN.map(e => e.repsOk / e.repsN)) * 100, offs = lastN.filter(e => e.meanOff != null).map(e => e.meanOff), mo = offs.length ? mean(offs) : null; qWhy = `In your last ${lastN.length} quality sessions ${Math.round(avgOk)}% of reps were on target. ` + (mo == null ? "" : Math.abs(mo) < 2 ? "On average you sit right on the target pace. " : `On average you ran ${Math.abs(mo).toFixed(0)} s/km ${mo < 0 ? "faster" : "slower"} than target. `) + (mo != null && mo <= -3 ? "Running consistently faster can mean your paces are now too easy for you." : mo != null && mo >= 4 ? "Running consistently slower can mean the paces are too hard right now, or you're carrying fatigue." : "Hill and heat variations are already allowed for where the watch recorded them."); }
+        let qWhy = "On target means within 2 s/km of the plan. Higher is better.";
+        if (qBars.length >= 3) { const lastN = qs.slice(-4), avgOk = mean(lastN.map(e => e.repsOk / e.repsN)) * 100, offs = lastN.filter(e => e.meanOff != null).map(e => e.meanOff), mo = offs.length ? mean(offs) : null; qWhy = `Last ${lastN.length} sessions: ${Math.round(avgOk)}% of reps on target` + (mo == null || Math.abs(mo) < 2 ? ", right on pace. " : `, averaging ${Math.abs(mo).toFixed(0)} s/km ${mo < 0 ? "faster" : "slower"}. `) + (mo != null && mo <= -3 ? "Paces may be too easy now." : mo != null && mo >= 4 ? "Paces may be too hard, or you're fatigued." : ""); }
         // Drift
         const dr = log.filter(e => e.drift != null && e.kind === "steady").slice(-24), drPts = dr.map(e => ({ x: e.id, y: e.drift, t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · drift ${e.drift.toFixed(1)}%${T(e) != null ? " · " + T(e) + "°C" : ""}` }));
-        let drWhy = "Drift compares pace-to-heart-rate in the second half of a steady run with the first half. Under about 5% means your aerobic base is handling the distance.";
-        if (drPts.length >= 4) { const l5 = drPts.slice(-5), hi = l5.filter(p => p.y > 5).length; drWhy = `Your last ${l5.length} steady runs drifted ${mean(l5.map(p => p.y)).toFixed(1)}% on average, with ${hi} above the 5% line. ` + (hi >= 3 ? "Frequent high drift points to heat, dehydration, going out too fast, or an aerobic base that needs more easy volume." : "Mostly under 5% shows good aerobic durability."); }
+        let drWhy = "Drift is how much pace-to-heart-rate slips in the second half. Under 5% is good.";
+        if (drPts.length >= 4) { const l5 = drPts.slice(-5), hi = l5.filter(p => p.y > 5).length; drWhy = `Last ${l5.length} runs drifted ${mean(l5.map(p => p.y)).toFixed(1)}% on average (${hi} over 5%). ` + (hi >= 3 ? "Often heat, fuel or starting too fast." : "Your aerobic base looks solid."); }
         // Recent runs
         const rr = log.slice(-8).reverse().map(e => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1.5 pr-2 whitespace-nowrap">${fmtDate(e.id)}</td><td class="pr-2 truncate max-w-[7rem]">${esc(e.title || "Run")}</td><td class="pr-2 whitespace-nowrap">${(e.dist / 1000).toFixed(1)} km</td><td class="pr-2 whitespace-nowrap">${fp(e.pace)}</td><td class="pr-2">${e.hr || "–"}</td><td>${e.load != null ? e.load : "–"}</td></tr>`).join("");
         const runs = `<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="pb-1 pr-2 font-medium">Date</th><th class="pr-2 font-medium">Run</th><th class="pr-2 font-medium">Dist</th><th class="pr-2 font-medium">Pace</th><th class="pr-2 font-medium">HR</th><th class="font-medium">Load</th></tr></thead><tbody>${rr}</tbody></table></div>`;
@@ -8249,7 +8223,7 @@
           + card("Weekly distance", "Kilometres run in each week, Monday to Sunday", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy)
           + card("Easy-run efficiency", "Metres travelled per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy)
           + card("Pace accuracy in quality sessions", "Share of reps within the target pace, per session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy)
-          + recoveryCard() + formCard(log)
+          + recoveryCard()
           + zoneCard(log)
           + card("Heat and heart rate", "Each dot is a steady run: air temperature at the run against efficiency. The line is your own heat effect. Weather comes from Open-Meteo, which is sent only the run date and a location rounded to about 1 km", heatBody, heatWhy)
           + card("Heart-rate drift on steady runs", "How much pace-to-heart-rate slipped from the first half to the second. Orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy)
@@ -9352,7 +9326,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.29";
+    const APP_VERSION = "4.30";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
