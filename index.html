@@ -8740,17 +8740,40 @@
       return t;
     }
     // One exercise: this week's total vs the last time it was logged
-    function evolHtml(log, key, x, w, unit, u) {
+    // This week's volume target for one exercise: the same figure the "This week" suggestion shows (+4% on last time).
+    function volTarget(p, w, e, role, log) {
+      if (role === "deload" || e.cls === "power") return null;
+      const last = lastRecord(log, e.x, w, true); if (!last) return null;
+      const sets = last.rec.sets.filter(s => s.r > 0 || s.w > 0);
+      if (!sets.length) return null;
+      const bw = e.kind === "bw" || e.unit !== "reps";
+      if (bw && !sets.some(s => s.w > 0)) { const tot = sets.reduce((a, s) => a + (s.r || 0), 0); return tot > 0 ? { t: Math.max(tot + 1, Math.ceil(tot * 1.04)), reps: true } : null; }
+      if (e.name !== e.prevName && w >= 7 && last.w <= 6) return null;
+      const lastVol = volOf(last.rec); if (!(lastVol > 0)) return null;
+      const hit = sets.every(s => !(s.w > 0) || (s.r || 0) >= repLow(e.reps));
+      return { t: hit ? lastVol * 1.04 : lastVol, reps: false };
+    }
+    // Weighted volume still to lift this week to reach every exercise's target
+    function weekLeft(p, W, log) {
+      let t = 0, left = 0;
+      W.sessions.forEach(s => s.exs.forEach((e, ei) => {
+        const tv = volTarget(p, W.w, e, W.role, log); if (!tv || tv.reps) return;
+        const done = volOf(log[W.w + "|" + s.si + "|" + ei]) || 0;
+        t += tv.t; left += Math.max(0, tv.t - done);
+      }));
+      return { t, left };
+    }
+    function evolHtml(log, key, x, w, unit, u, tgt) {
       const sec = unit === "sec", vu = sec ? u + "·sec" : u;
       const rec = log[key], vol = volOf(rec), last = lastRecord(log, x, w);
       if (vol > 0) {
         const pv = last ? volOf(last.rec) : 0;
-        return `Volume: <strong>${fmtN(vol)} ${vu}</strong>${pv > 0 ? ` · week ${last.w}: ${fmtN(pv)} ${vu}${deltaTxt(vol, pv)}` : ""}`;
+        return `Volume: <strong>${fmtN(vol)} ${vu}</strong>${pv > 0 ? ` · week ${last.w}: ${fmtN(pv)} ${vu}${deltaTxt(vol, pv)}` : ""}${tgt > 0 ? (vol >= tgt ? " · <strong>target met ✓</strong>" : ` · <strong>${fmtN(tgt - vol)} ${vu} to go</strong>`) : ""}`;
       }
       const reps = repsOf(rec);
       if (reps > 0) {
         const pr = last ? repsOf(last.rec) : 0;
-        return `${sec ? "Total time" : "Total reps"}: <strong>${reps}${sec ? " sec" : ""}</strong>${pr > 0 ? ` · week ${last.w}: ${pr}${deltaTxt(reps, pr)}` : ""}${sec ? "" : " · add a weight to see volume"}`;
+        return `${sec ? "Total time" : "Total reps"}: <strong>${reps}${sec ? " sec" : ""}</strong>${pr > 0 ? ` · week ${last.w}: ${pr}${deltaTxt(reps, pr)}` : ""}${tgt > 0 ? (reps >= tgt ? " · <strong>target met ✓</strong>" : ` · <strong>${tgt - reps}${sec ? " sec" : " reps"} to go</strong>`) : ""}${sec || tgt > 0 ? "" : " · add a weight to see volume"}`;
       }
       return "";
     }
@@ -8971,7 +8994,7 @@
         const ticks = (deload || strengthGoal) ? "" : [bd[0], bd[1]].map(x => `<div class="absolute inset-y-0 w-0.5 bg-gray-900/70 dark:bg-white/80" style="left:${Math.min(99.5, x / scale * 100)}%" title="Target range ${bd[0]}–${bd[1]} sets"></div>`).join("");
         if (trk) {
           const d = Math.round(lg.t[m] * 10) / 10, dpct = Math.min(100, d / Math.max(25, bd[1]) * 100), done = v > 0 && d >= v;
-          h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${d} / ${v} sets${done ? " · done" : ""}</span></div><div class="relative h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="absolute inset-y-0 left-0 ${col} opacity-30" style="width:${pct}%"></div><div class="absolute inset-y-0 left-0 ${done ? "bg-green-600" : "bg-brand-700"}" style="width:${dpct}%"></div>${ticks}</div></div>`;
+          h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${d} / ${v} sets${done ? " · done" : v > d ? " · " + (Math.round((v - d) * 10) / 10) + " to go" : ""}</span></div><div class="relative h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="absolute inset-y-0 left-0 ${col} opacity-30" style="width:${pct}%"></div><div class="absolute inset-y-0 left-0 ${done ? "bg-green-600" : "bg-brand-700"}" style="width:${dpct}%"></div>${ticks}</div></div>`;
         } else {
           h += `<div><div class="flex justify-between text-xs mb-0.5"><span>${MLABEL[m]}</span><span class="tabular-nums">${v} sets${low ? " · low" : high ? " · high" : ""}${!deload && ws.freq[m] === 1 && v > 0 ? " · only 1 session" : ""}</span></div><div class="relative h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-2 ${col}" style="width:${pct}%"></div>${ticks}</div></div>`;
         }
@@ -9014,7 +9037,8 @@
       let prevW = 0; for (let w = W.w - 1; w >= 1; w--) if (weekVolume(log, w) > 0) { prevW = w; break; }
       const pv = prevW ? weekVolume(log, prevW) : 0, pct = planned > 0 ? Math.round(lg / planned * 100) : 0;
       const tile = (label, big, sub) => `<div class="min-w-0"><div class="text-[11px] uppercase tracking-wide text-gray-500">${label}</div><div class="text-xl font-bold tabular-nums leading-tight">${big}</div><div class="text-xs text-gray-500 truncate">${sub}</div></div>`;
-      return `<div class="grid grid-cols-3 gap-3">${tile("Sets", lg + "<span class=\"text-sm font-medium text-gray-500\">/" + planned + "</span>", pct + "% of plan")}${tile("Volume", fmtN(vol) + "<span class=\"text-sm font-medium text-gray-500\"> " + p.unit + "</span>", vol > 0 ? "this week" : "none logged")}${tile("vs last week", pv > 0 && vol > 0 ? (vol >= pv ? "+" : "") + Math.round((vol - pv) / pv * 100) + "%" : "–", prevW ? "week " + prevW + ": " + fmtN(pv) : "no earlier week")}</div><div class="h-1.5 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden mt-3"><div class="h-1.5 bg-brand-700" style="width:${Math.min(100, pct)}%"></div></div>`;
+      const wl = weekLeft(p, W, log), setsLeft = Math.max(0, planned - lg);
+      return `<div class="grid grid-cols-3 gap-3">${tile("Sets", lg + "<span class=\"text-sm font-medium text-gray-500\">/" + planned + "</span>", planned > 0 ? (setsLeft > 0 ? setsLeft + " to go · " + pct + "%" : "all done ✓") : pct + "% of plan")}${tile("Volume", fmtN(vol) + "<span class=\"text-sm font-medium text-gray-500\"> " + p.unit + "</span>", wl.t > 0 ? (wl.left > 0 ? fmtN(wl.left) + " " + p.unit + " to go" : "target met ✓") : vol > 0 ? "this week" : "none logged")}${tile("vs last week", pv > 0 && vol > 0 ? (vol >= pv ? "+" : "") + Math.round((vol - pv) / pv * 100) + "%" : "–", prevW ? "week " + prevW + ": " + fmtN(pv) : "no earlier week")}</div><div class="h-1.5 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden mt-3"><div class="h-1.5 bg-brand-700" style="width:${Math.min(100, pct)}%"></div></div>`;
     }
 
     function daySets(s, W, sh, log, p) {
@@ -9104,7 +9128,7 @@
                 if (showVol) h += `<output data-vol="${key}|${i}" aria-label="Set ${i + 1} volume" class="w-full min-w-0 px-1 text-right text-sm font-semibold tabular-nums text-brand-700 dark:text-brand-200">${sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–"}</output>`;
               }
               h += `</div>`;
-              if (showVol) h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-1.5 min-h-[1rem]" data-evol="${key}" data-x="${e.x}">${evolHtml(log, key, e.x, W.w, unit, p.unit)}</div>`;
+              if (showVol) { const tv = volTarget(p, W.w, e, role, log); h += `<div class="text-xs text-brand-700 dark:text-brand-200 mt-1.5 min-h-[1rem]" data-evol="${key}" data-x="${e.x}" data-tv="${tv ? Math.round(tv.t * 10) / 10 : ""}">${evolHtml(log, key, e.x, W.w, unit, p.unit, tv ? tv.t : 0)}</div>`; }
               h += `<div class="text-xs font-medium text-gray-700 dark:text-gray-200 mt-1">${esc(suggest(p, W.w, e, role, log))}</div>`;
             }
           }
@@ -9318,7 +9342,7 @@
       const bub = document.querySelector('[data-vol="' + key + '|' + i + '"]');
       if (bub) bub.textContent = sv.w > 0 && sv.r > 0 ? fmtN(sv.w * sv.r, 1) : "–";
       const evEl = document.querySelector('[data-evol="' + key + '"]');
-      if (evEl) evEl.innerHTML = evolHtml(log, key, evEl.getAttribute("data-x"), wk, rec.u === "sec" ? "sec" : "reps", u);
+      if (evEl) evEl.innerHTML = evolHtml(log, key, evEl.getAttribute("data-x"), wk, rec.u === "sec" ? "sec" : "reps", u, parseFloat(evEl.getAttribute("data-tv")) || 0);
       const dp = document.querySelector('[data-dayprog="' + wk + '|' + key.split("|")[1] + '"]');
       if (dp) { const Wb = track.built[wk - 1], ss = Wb.sessions.find(x => String(x.si) === key.split("|")[1]); if (ss) dp.textContent = dayProgHtml(ss, Wb, !!track.short[wk + "|" + ss.si], log, track.sp.params); }
       const stripEl = document.getElementById("gymStrip");
@@ -9344,7 +9368,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.31";
+    const APP_VERSION = "4.32";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
