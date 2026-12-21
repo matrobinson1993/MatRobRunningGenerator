@@ -3150,6 +3150,33 @@
       return best;
     }
 
+    /** Short race-pace session for half and marathon taper weeks: sharp, not tiring. Returns null if it does not fit under maxKm. */
+    function buildTaperSharpener(race, budgetMin, goalSec, maxKm) {
+      const rep = race === "marathon" ? 1.6 : 1.0;
+      let wu = 2.5, cd = 1.5;
+      let reps = Math.max(2, Math.min(race === "marathon" ? 4 : 6, Math.round((budgetMin * 60) / (goalSec * rep))));
+      const total = n => wu + cd + n * rep + (n - 1) * 0.2;
+      // taper long runs are short and must stay the longest run: shorten the warm-up and cool-down before dropping reps
+      if (maxKm > 0 && total(2) > maxKm) { wu = 1.5; cd = 1.0; }
+      while (reps > 2 && maxKm > 0 && total(reps) > maxKm) reps--;
+      if (maxKm > 0 && total(reps) > maxKm) return null;
+      const workKm = reps * rep;
+      return {
+        title: "Race-Pace Sharpener",
+        km: Number(total(reps).toFixed(1)),
+        intensityKm: workKm,
+        qMin: Math.round((workKm * goalSec) / 60),
+        steps: [
+          `1. Warm-up: ${wu} km easy @ ${getEasyPace()}/km`,
+          `2. Main: ${reps} × ${rep === 1 ? "1 km" : "1.6 km"} @ ${formatPace(goalSec)}/km (goal race pace)`,
+          `   Recovery: 60 sec easy jog after each`,
+          `   Quality work: ${workKm.toFixed(1)} km`,
+          `3. Cool-down: ${cd} km easy`,
+          `Keep it smooth and relaxed. This is a taper session: finish feeling you could do more.`
+        ]
+      };
+    }
+
     function buildFullWorkout(type, race, timeCapMin, progress, targetWorkKm, maxSessionKm) {
       progress = progress == null ? 0.5 : progress;
       const easyPace = getEasyPace();
@@ -3754,7 +3781,9 @@
         const noQualityWeek = isTaper || isRecovery || isRaceWeek;
         const wkMinutesTotal = weekVol * EASY_SEC() / 60;
         const wkQBase = Math.min(QUALITY_WEEK_MAX, qualityShareCurve(wkMinutesTotal) * wkMinutesTotal);
-        const weeklyQMin = noQualityWeek ? 0 : Math.round(wkQBase * (0.65 + 0.35 * progress));
+        // Ease the quality budget in the last build weeks so the biggest week falls 2-3 weeks out
+        const qRampDown = ((currentRace === "5k" || currentRace === "10k") ? { 1: 0.6, 2: 0.85 } : currentRace === "half" ? { 2: 0.85 } : { 3: 0.85 })[weeksOut] || 1;
+        const weeklyQMin = noQualityWeek ? 0 : Math.round(wkQBase * (0.65 + 0.35 * progress) * qRampDown);
 
         let lrQMin = 0, q1Min = 0, q2Min = 0, q2Day = null;
         if (weeklyQMin >= QUALITY_MIN_SESSION) {
@@ -3939,7 +3968,14 @@
               days.push({ day: d, type: "long", title: "Long Run", date: dayDate, km: Number(lrKm.toFixed(1)), steps });
             }
           } else if (d === workoutDay && !isRaceWeek) {
-            if (isTaper || isRecovery) {
+            const sharp = (isTaper && !isRecovery && (currentRace === "half" || currentRace === "marathon"))
+              ? buildTaperSharpener(currentRace, Math.max(QUALITY_MIN_SESSION, Math.round(wkQBase * (currentRace === "marathon" && weeksOut === 1 ? 0.4 : 0.5))), goalPaceSec, Math.max(4, Number((longRunKm - 0.5).toFixed(1))))
+              : null;
+            if (sharp) {
+              weekIntensityUsed += sharp.intensityKm;
+              weekQMinUsed += sharp.qMin;
+              days.push({ day: d, type: "medium", title: sharp.title, date: dayDate, km: sharp.km, steps: sharp.steps });
+            } else if (isTaper || isRecovery) {
               let km = Number(Math.min(maxEasyKm, Math.max(4, easyKm + (randInt(-1, 0) * 0.1))).toFixed(1));
               if (cap > 0) km = Math.min(km, maxKmToday);
               const ezSteps = [
@@ -3959,6 +3995,8 @@
               const full = buildFullWorkoutCapped(qType, currentRace, cap, progress, Math.max(q1Min, QUALITY_MIN_SESSION), qMax);
               weekIntensityUsed += full.intensityKm || 0;
               weekQMinUsed += full.qMin || 0;
+              // A VO2max session stops at about 16 min of work: hand any spare minutes to the week's second session
+              if (hasQ2 && full.qMin && q1Min - full.qMin >= 4) q2Min = Math.min(QUALITY_SESSION_MAX, q2Min + (q1Min - full.qMin));
               let qKm = Number((full.totalKm || 0).toFixed(1));
               if (qMax > 0) qKm = Math.min(qKm, qMax);
               days.push({
@@ -9472,7 +9510,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.36";
+    const APP_VERSION = "4.37";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
