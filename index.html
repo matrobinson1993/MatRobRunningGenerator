@@ -2054,6 +2054,9 @@
       };
       return _pmVal;
     }
+    /** VO2max-style reps: recovery about equal to the rep time, rounded to 5 s */
+    function vo2RecSec(km, paceSec) { return Math.max(30, Math.round(km * paceSec / 5) * 5); }
+    function fmtRecSec(s) { return s < 120 ? s + " sec" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min"; }
     const EASY_SEC = () => PMdl().Emid;   // mid-point of the easy range, used for time estimates
     /** "m:ss – m:ss" around a pace (default ±2 s/km) */
     function PR(sec, lo, hi) {
@@ -2516,7 +2519,7 @@
         reps = Math.max(6, Math.min(14, Math.round(reps)));
         const workKm = Number((reps * 0.4).toFixed(1));
         const workMin = (reps * 0.4 * PM.r400) / 60;
-        const recMin = reps * 0.75;
+        const recS = vo2RecSec(0.4, PM.r400), recMin = reps * recS / 60;
         const totalMin = Math.round(wuCdMin() + workMin + recMin);
         const totKm = Number((wuKm + workKm + cdKm).toFixed(1));
         return {
@@ -2527,7 +2530,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 400m @ ${pace400}/km`,
-            `   Recovery: 45–60 sec walk or rest after each`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2539,7 +2542,7 @@
         reps = Math.max(5, Math.min(14, Math.round(reps)));
         const workKm = Number((reps * 0.6).toFixed(1));
         const workMin = (reps * 0.6 * PM.r600) / 60;
-        const recMin = reps * 1.0;
+        const recS = vo2RecSec(0.6, PM.r600), recMin = reps * recS / 60;
         const totalMin = Math.round(wuCdMin() + workMin + recMin);
         const totKm = Number((wuKm + workKm + cdKm).toFixed(1));
         return {
@@ -2550,7 +2553,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 600m @ ${pace600}/km`,
-            `   Recovery: 60–75 sec walk or rest after each`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2562,7 +2565,7 @@
         reps = Math.max(4, Math.min(12, Math.round(reps)));
         const workKm = Number((reps * 0.8).toFixed(1));
         const workMin = (reps * 0.8 * PM.r800) / 60;
-        const recMin = reps * 1.25;
+        const recS = vo2RecSec(0.8, PM.r800), recMin = reps * recS / 60;
         const totalMin = Math.round(wuCdMin() + workMin + recMin);
         const totKm = Number((wuKm + workKm + cdKm).toFixed(1));
         return {
@@ -2573,7 +2576,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 800m @ ${pace800}/km`,
-            `   Recovery: 75–90 sec walk or rest after each`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2585,7 +2588,7 @@
         reps = Math.max(3, Math.min(12, Math.round(reps)));
         const workKm = Number(reps.toFixed(1));
         const workMin = (reps * 1.0 * PM.I) / 60;
-        const recMin = reps * 1;
+        const recS = vo2RecSec(1.0, PM.I), recMin = reps * recS / 60;
         const totalMin = Math.round(wuCdMin() + workMin + recMin);
         const totKm = Number((wuKm + workKm + cdKm).toFixed(1));
         return {
@@ -2596,7 +2599,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 1,000m @ ${PR(PM.I)}/km`,
-            `   Recovery: 1 min walk or rest after each`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -5779,7 +5782,7 @@
         const best = pickBestOption(options, opt => {
           const workKm = opt.reps * opt.dist;
           const workMin = paceToMin(workKm, opt.type === "400" ? PM.r400 : opt.type === "600" ? PM.r600 : PM.r800);
-          const recMin = opt.reps * 1.0;
+          const recMin = opt.reps * vo2RecSec(opt.dist, opt.type === "400" ? PM.r400 : opt.type === "600" ? PM.r600 : PM.r800) / 60;
           const tMin = wuCdMinFor(sessWu, sessCd) + workMin + recMin;
           const tKm = sessWu + workKm + sessCd;
           return { tMin, tKm, workKm, workMin, recMin };
@@ -5788,7 +5791,8 @@
         const chosen = best.opt;
         let workKm = Number((chosen.reps * chosen.dist).toFixed(1));
         let workMin = paceToMin(workKm, chosen.type === "400" ? PM.r400 : chosen.type === "600" ? PM.r600 : PM.r800);
-        let recMin = chosen.reps * 1.0;
+        const shortRecS = vo2RecSec(chosen.dist, chosen.type === "400" ? PM.r400 : chosen.type === "600" ? PM.r600 : PM.r800);
+        let recMin = chosen.reps * shortRecS / 60;
         totalMin = Math.round(wuCdMinFor(sessWu, sessCd) + workMin + recMin);
         totalKm = Number((sessWu + workKm + sessCd).toFixed(1));
 
@@ -5817,9 +5821,7 @@
         }
 
         title = chosen.name;
-        const recLabel = chosen.type === "400" ? "45–60 sec walk or rest after each"
-          : chosen.type === "600" ? "60–75 sec walk or rest after each"
-          : "75–90 sec walk or rest after each";
+        const recLabel = fmtRecSec(shortRecS) + " walk or easy jog after each (about the rep time)";
         const paceLabel = chosen.type === "400" ? PR(PM.r400)
           : chosen.type === "600" ? PR(PM.r600)
           : PR(PM.r800);
@@ -5840,7 +5842,7 @@
         const best = pickBestOption(options, opt => {
           const workKm = opt.reps * opt.dist;
           const workMin = paceToMin(workKm, opt.dist === 1 ? PM.I : PM.mile);
-          const recMin = opt.reps * 2.0;
+          const recMin = opt.reps * (opt.dist === 1 ? vo2RecSec(1, PM.I) : 120) / 60;
           const tMin = wuCdMinFor(sessWu, sessCd) + workMin + recMin;
           const tKm = sessWu + workKm + sessCd;
           return { tMin, tKm, workKm, workMin, recMin };
@@ -5849,7 +5851,8 @@
         const chosen = best.opt;
         const workKm = Number((chosen.reps * chosen.dist).toFixed(1));
         const workMin = paceToMin(workKm, chosen.dist === 1 ? PM.I : PM.mile);
-        const recMin = chosen.reps * 2.0;
+        const medRecS = chosen.dist === 1 ? vo2RecSec(1, PM.I) : 120;
+        const recMin = chosen.reps * medRecS / 60;
         totalMin = Math.round(wuCdMinFor(sessWu, sessCd) + workMin + recMin);
         totalKm = Number((sessWu + workKm + sessCd).toFixed(1));
 
@@ -5879,7 +5882,7 @@
         steps = [
           `1. Warm-up: ${sessWu} km @ ${easyPaceStr}/km + strides`,
           `2. Main: ${chosen.reps} × ${chosen.dist === 1.6 ? "1.6 km (1 Mile)" : "1,000m"} @ ${chosen.dist === 1 ? PR(PM.I) : PR(PM.mile)}/km`,
-          `   Recovery: 2 min walk or rest after each`,
+          `   Recovery: ${chosen.dist === 1 ? fmtRecSec(medRecS) + " walk or easy jog after each (about the rep time)" : "2 min walk or rest after each"}`,
           `   Quality work: ${workKm} km`,
           `3. Cool-down: ${sessCd} km @ ${recStr}/km`
         ];
@@ -9452,7 +9455,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.34";
+    const APP_VERSION = "4.35";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
