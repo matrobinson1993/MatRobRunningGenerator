@@ -2057,6 +2057,9 @@
     /** VO2max-style reps: recovery about equal to the rep time, rounded to 5 s */
     function vo2RecSec(km, paceSec) { return Math.max(30, Math.round(km * paceSec / 5) * 5); }
     function fmtRecSec(s) { return s < 120 ? s + " sec" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min"; }
+    /** VO2max-style work totals about 12-16 minutes at pace; more than that is fatigue-resistance work */
+    const VO2_WORK_MAX_SEC = 960;
+    function vo2MaxReps(km, paceSec, floor) { return Math.max(floor, Math.floor(VO2_WORK_MAX_SEC / (km * paceSec))); }
     const EASY_SEC = () => PMdl().Emid;   // mid-point of the easy range, used for time estimates
     /** "m:ss – m:ss" around a pace (default ±2 s/km) */
     function PR(sec, lo, hi) {
@@ -2516,7 +2519,7 @@
       const wuCdMin = () => estimateMinutes(wuKm, easyPaceSec) + 4 + estimateMinutes(cdKm, easyPaceSec);
 
       function make400(reps) {
-        reps = Math.max(6, Math.min(14, Math.round(reps)));
+        reps = Math.max(6, Math.min(14, vo2MaxReps(0.4, PM.r400, 6), Math.round(reps)));
         const workKm = Number((reps * 0.4).toFixed(1));
         const workMin = (reps * 0.4 * PM.r400) / 60;
         const recS = vo2RecSec(0.4, PM.r400), recMin = reps * recS / 60;
@@ -2539,7 +2542,7 @@
       }
 
       function make600(reps) {
-        reps = Math.max(5, Math.min(14, Math.round(reps)));
+        reps = Math.max(5, Math.min(14, vo2MaxReps(0.6, PM.r600, 5), Math.round(reps)));
         const workKm = Number((reps * 0.6).toFixed(1));
         const workMin = (reps * 0.6 * PM.r600) / 60;
         const recS = vo2RecSec(0.6, PM.r600), recMin = reps * recS / 60;
@@ -2562,7 +2565,7 @@
       }
 
       function make800(reps) {
-        reps = Math.max(4, Math.min(12, Math.round(reps)));
+        reps = Math.max(4, Math.min(12, vo2MaxReps(0.8, PM.r800, 4), Math.round(reps)));
         const workKm = Number((reps * 0.8).toFixed(1));
         const workMin = (reps * 0.8 * PM.r800) / 60;
         const recS = vo2RecSec(0.8, PM.r800), recMin = reps * recS / 60;
@@ -2585,7 +2588,7 @@
       }
 
       function make1k(reps) {
-        reps = Math.max(3, Math.min(12, Math.round(reps)));
+        reps = Math.max(3, Math.min(12, vo2MaxReps(1.0, PM.I, 3), Math.round(reps)));
         const workKm = Number(reps.toFixed(1));
         const workMin = (reps * 1.0 * PM.I) / 60;
         const recS = vo2RecSec(1.0, PM.I), recMin = reps * recS / 60;
@@ -3810,10 +3813,23 @@
           easyKm = Math.max(easyKm, Math.min(maxNonLongKm, evenSplit));
         }
 
-        const qType = qualityOrder[(w - 1 + qualityOffset) % qualityOrder.length];
-        const qType2 = qualityOrder[(w + qualityOffset) % qualityOrder.length] === qType
-          ? qualityOrder[(w + 1 + qualityOffset) % qualityOrder.length]
-          : qualityOrder[(w + qualityOffset) % qualityOrder.length];
+        // Phase split: VO2max-style reps in the first half, then fatigue-resistance and race-specific work.
+        //   first half  : short reps (VO2max) lead; threshold / medium reps support
+        //   second half : medium and threshold lead; one short session in four weeks keeps speed ticking over (5K/10K)
+        const earlyPhase = progress < 0.5, alt = (w + qualityOffset) % 2 === 0;
+        const is5kPlan = currentRace === "5k", isLongPlan = currentRace === "half" || currentRace === "marathon";
+        let qType, qType2;
+        if (earlyPhase) {
+          qType = isLongPlan && currentRace === "marathon" && alt ? "tempo" : "short";
+          qType2 = is5kPlan ? "medium" : (alt ? "tempo" : "medium");
+        } else if (is5kPlan) {
+          qType = "medium";
+          qType2 = "short";
+        } else {
+          qType = alt ? "medium" : "tempo";
+          qType2 = (!isLongPlan && (w + qualityOffset) % 4 === 0) ? "short" : (alt ? "tempo" : "medium");
+        }
+        if (qType2 === qType) qType2 = is5kPlan ? "short" : (qType === "tempo" ? "medium" : "tempo");
 
         const raceWeekday = (raceDate.getDay() + 6) % 7;
         const days = [];
@@ -5775,9 +5791,10 @@
         title = ex.title; steps = ex.steps; totalKm = ex.totalKm; totalMin = ex.totalMin;
       } else if (type === "short") {
         const options = [];
-        [8, 10, 12, 14, 16, 18, 20].forEach(reps => options.push({ type: "400", reps, dist: 0.4, name: `${reps} × 400m Repeats` }));
-        [6, 8, 10, 12, 14].forEach(reps => options.push({ type: "600", reps, dist: 0.6, name: `${reps} × 600m Repeats` }));
-        [5, 6, 8, 10, 12].forEach(reps => options.push({ type: "800", reps, dist: 0.8, name: `${reps} × 800m Repeats` }));
+        const okReps = (reps, km, pace, floor) => reps <= vo2MaxReps(km, pace, floor);
+        [6, 8, 10, 12, 14, 16, 18, 20].filter(r => okReps(r, 0.4, PM.r400, 6)).forEach(reps => options.push({ type: "400", reps, dist: 0.4, name: `${reps} × 400m Repeats` }));
+        [4, 5, 6, 8, 10, 12, 14].filter(r => okReps(r, 0.6, PM.r600, 4)).forEach(reps => options.push({ type: "600", reps, dist: 0.6, name: `${reps} × 600m Repeats` }));
+        [4, 5, 6, 8, 10, 12].filter(r => okReps(r, 0.8, PM.r800, 4)).forEach(reps => options.push({ type: "800", reps, dist: 0.8, name: `${reps} × 800m Repeats` }));
 
         const best = pickBestOption(options, opt => {
           const workKm = opt.reps * opt.dist;
@@ -5837,7 +5854,7 @@
       } else if (type === "medium") {
         const options = [];
         [3, 4, 5, 6, 7, 8].forEach(reps => options.push({ reps, dist: 1.6, name: `${reps} × Mile Repeats` }));
-        [4, 5, 6, 7, 8, 10].forEach(reps => options.push({ reps, dist: 1.0, name: `${reps} × 1,000m Intervals` }));
+        [3, 4, 5, 6, 7, 8, 10].filter(r => r <= vo2MaxReps(1.0, PM.I, 3)).forEach(reps => options.push({ reps, dist: 1.0, name: `${reps} × 1,000m Intervals` }));
 
         const best = pickBestOption(options, opt => {
           const workKm = opt.reps * opt.dist;
@@ -9455,7 +9472,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.35";
+    const APP_VERSION = "4.36";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
