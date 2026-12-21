@@ -719,6 +719,11 @@
 
       <!-- Calculated Paces Summary -->
       <div id="paceSummary" class="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+      <div id="goalRealism" class="hidden mt-4 rounded-xl border-l-4 border-amber-400 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-gray-700 dark:text-gray-300 leading-relaxed"></div>
+      <label id="easyAtFitWrap" class="hidden mt-3 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer select-none">
+        <input id="easyAtFit" type="checkbox" class="mt-0.5 rounded border-gray-300 text-brand-600" />
+        <span>Keep easy, long and recovery runs at my current fitness (from my race result). Harder sessions still follow my goal.</span>
+      </label>
       <label id="useCalcVdotWrap" class="hidden mt-3 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer select-none">
         <input id="useCalcVdot" type="checkbox" class="mt-0.5 rounded border-gray-300 text-brand-600" />
         <span>Base my training paces on my race result from the Easy Pace calculator instead of my goal time.<span id="useCalcVdotVal" class="hidden"></span></span>
@@ -1992,12 +1997,23 @@
       const cb = document.getElementById("useCalcVdot");
       return !!(cb && cb.checked && savedCalcVdot() != null);
     }
-    function curVdot() {
-      if (vdotOverride != null) return vdotOverride;
-      if (useCalcVdot()) return savedCalcVdot();
+    function goalVdot() {
       const km = getRaceKm() || 5;
       const v = vdotOfRace(km * 1000, Math.max(60, goalPaceSec * km));
       return Math.max(25, Math.min(90, v));
+    }
+    function curVdot() {
+      if (vdotOverride != null) return vdotOverride;
+      if (useCalcVdot()) return savedCalcVdot();
+      return goalVdot();
+    }
+    /** fitness score used for easy, long and recovery paces: capped at the race-based score when the option is on */
+    function easyVdot(v) {
+      try {
+        const cb = document.getElementById("easyAtFit"), f = savedCalcVdot();
+        if (vdotOverride == null && cb && cb.checked && f != null && f < v) return f;
+      } catch (e) {}
+      return v;
     }
     let _pmKey = null, _pmVal = null;
     /**
@@ -2009,18 +2025,19 @@
      *   over / under  over-under fartlek (90.5% / 85%)
      */
     function PMdl() {
-      const v = curVdot(), key = v.toFixed(3);
+      const v = curVdot(), ve = easyVdot(v), key = v.toFixed(3) + "/" + ve.toFixed(3);
       if (key === _pmKey) return _pmVal;
       const at = pct => paceAtPctVdot(v, pct);
+      const ae = pct => paceAtPctVdot(ve, pct);
       const rp = d => racePaceAtVdot(v, d);
       _pmKey = key;
       _pmVal = {
         vdot: v,
-        R: at(0.60), E: at(0.697), Emid: at(0.6785), eFast: at(0.697), eSlow: at(0.66), float: at(0.75),
+        R: ae(0.60), E: ae(0.697), Emid: ae(0.6785), eFast: ae(0.697), eSlow: ae(0.66), float: at(0.75),
         M: rp(42195), T: at(0.881), over: at(0.905), under: at(0.85),
         I: at(0.973), r400: rp(1500), r600: rp(2000), r800: rp(3000),
         mile: rp(5000), k2: at(0.925), mile2: at(0.90), cv: at(0.925), r3k: rp(3000), r5k: rp(5000),
-        L: at(0.64), lFast: at(0.66), lSlow: at(0.62),
+        L: ae(0.64), lFast: ae(0.66), lSlow: ae(0.62),
         ladder1200: at(0.955),
         cut1: at(0.80), cut2: rp(42195), cut3: at(0.855), cut4: at(0.881)
       };
@@ -2119,6 +2136,13 @@
         return;
       }
 
+      if (!isTraining) {
+        try {
+          const pv = Math.max(25, Math.min(90, vdotOfRace(prevD * 1000, prevTimeSec)));
+          localStorage.setItem("mrCalcVdot", String(pv));
+          if (typeof refreshCalcVdotOption === "function") refreshCalcVdotOption();
+        } catch (e) {}
+      }
       const sameDistance = Math.abs(prevD - targetD) / targetD < 0.08;
       let baseline;
       if (sameDistance) {
@@ -2237,6 +2261,26 @@
           <div class="text-[10px] opacity-70">${i.sub}</div>
         </div>
       `).join("");
+      renderGoalRealism();
+    }
+
+    /** Compares the goal with the fitness shown by the saved race result */
+    function renderGoalRealism() {
+      const box = document.getElementById("goalRealism"), wrap = document.getElementById("easyAtFitWrap");
+      if (!box) return;
+      const f = savedCalcVdot(), g = goalVdot();
+      const gap = f == null ? 0 : g - f;
+      if (wrap) wrap.classList.toggle("hidden", !(f != null && gap >= 1));
+      if (f == null || Math.abs(gap) < 1) { box.classList.add("hidden"); return; }
+      const km = getRaceKm() || 5;
+      const eq = racePaceAtVdot(f, km * 1000) * km;
+      const cur = formatFinishTime(eq);
+      const pct = Math.abs(1 - eq / (goalPaceSec * km)) * 100;
+      box.classList.remove("hidden");
+      box.innerHTML = gap > 0
+        ? `<strong>Your goal is ahead of your race result.</strong> Your saved race suggests about <strong>${cur}</strong> for ${getRaceLabel()} today; your goal is ${pct.toFixed(0)}% faster. That is ${pct > 6 ? "a big step, so it may take more than one block" : "a reasonable stretch"}. Easy runs should stay at today's fitness while hard sessions build toward the goal.`
+        : `<strong>Your goal is easier than your race result.</strong> Your saved race suggests about <strong>${cur}</strong> for ${getRaceLabel()}, so paces based on the goal will be a little gentle. Tick "use my race result" below if you want them to follow your current fitness.`;
+      box.className = box.className.replace(/border-(amber|emerald)-400/, gap > 0 ? "border-amber-400" : "border-emerald-400");
     }
 
     function guidelineWorkRange(type, race, timeCapMin) {
@@ -5251,6 +5295,15 @@
         refreshCalcVdotOption();
       });
       refreshCalcVdotOption();
+    })();
+
+    (function initEasyAtFit() {
+      const cb = document.getElementById("easyAtFit"); if (!cb) return;
+      try { cb.checked = localStorage.getItem("mrEasyAtFit") === "1"; } catch (e) {}
+      cb.addEventListener("change", () => {
+        try { localStorage.setItem("mrEasyAtFit", cb.checked ? "1" : "0"); } catch (e) {}
+        if (typeof renderPaceSummary === "function") { renderPaceSummary(); if (typeof renderWorkoutCards === "function") renderWorkoutCards(); }
+      });
     })();
 
     document.getElementById("mafAge")?.addEventListener("input", updateMafHr);
@@ -9368,7 +9421,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.32";
+    const APP_VERSION = "4.33";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
