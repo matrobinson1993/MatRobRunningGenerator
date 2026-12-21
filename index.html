@@ -7049,7 +7049,7 @@
       });
     }
 
-    function openPlanForTracking(planId) {
+    function openPlanForTracking(planId, focus) {
       const plans = loadSavedPlans();
       const plan = plans.find(p => p.id === planId);
       if (!plan) return;
@@ -7137,7 +7137,12 @@
 
       // Jump straight to today / this week
       setTimeout(() => {
-        const el = document.getElementById("todayCard") || document.getElementById("thisWeekCard");
+        let el = document.getElementById("todayCard") || document.getElementById("thisWeekCard");
+        if (focus) {
+          const c = document.querySelector('#trackWeeks .done-check[data-w="' + focus.w + '"][data-d="' + focus.d + '"]');
+          const card = c && c.closest(".rounded-xl");
+          if (card) { el = card; card.classList.add("ring-2", "ring-brand-500"); }
+        }
         if (el) el.scrollIntoView({ block: "center" });
       }, 50);
 
@@ -8260,22 +8265,25 @@
       const topRound = (x, y, w, h, r) => { r = Math.min(r, w / 2, h); return h <= 0 ? "" : `M${x.toFixed(1)} ${(y + h).toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + r).toFixed(1)} ${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)} ${y.toFixed(1)} ${(x + w).toFixed(1)} ${(y + r).toFixed(1)}V${(y + h).toFixed(1)}Z`; };
       function lineChart(o) {
         const P = o.pts; if (P.length < 2) return `<p class="text-sm text-gray-500">Needs at least 2 runs.</p>`;
-        const ys = P.map(p => p.y).concat(o.ref ? [o.ref.v] : []);
+        const ys = P.map(p => p.y).concat(o.ref ? [o.ref.v] : []).concat(o.avg ? [o.avg] : []).concat(o.max ? [o.max] : []);
         let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad; if (o.floor0) lo = Math.max(0, lo);
         const f = frame(lo, hi, o.fmt), x0 = P[0].x, x1 = P[P.length - 1].x, X = x => ML + (x - x0) / ((x1 - x0) || 1) * (W_ - ML - MR);
         const nx = 4, xl = Array.from({ length: nx }, (_, i) => x0 + (x1 - x0) * i / (nx - 1)).map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H_ - 7}" text-anchor="${i === 0 ? "start" : i === nx - 1 ? "end" : "middle"}" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmtDate(t)}</text>`).join("");
-        const avg = P.map((p, i) => { const w = P.slice(Math.max(0, i - 3), i + 1); return mean(w.map(q => q.y)); });
+        const avg = o.raw ? P.map(p => p.y) : P.map((p, i) => { const w = P.slice(Math.max(0, i - 3), i + 1); return mean(w.map(q => q.y)); });
+        const avgLn = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.2" stroke="#64748b" class="stroke-slate-500"/>` : "";
         const ref = o.ref ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.ref.v).toFixed(1)}" y2="${f.Y(o.ref.v).toFixed(1)}" stroke-dasharray="3 3" stroke="#fb923c" class="stroke-orange-400" stroke-width="1.2"/><text x="${W_ - MR}" y="${(f.Y(o.ref.v) - 3).toFixed(1)}" text-anchor="end" fill="#f97316" class="fill-orange-500" font-size="9">${esc(o.ref.label)}</text>` : "";
         const gid = "lg" + (++_cid), prevY = f.Y(avg[Math.max(0, avg.length - 2)]), cur = [X(P[P.length - 1].x), f.Y(avg[avg.length - 1])], line = smooth(P.map((p, i) => [X(p.x), f.Y(avg[i])]));
         const base = (H_ - MB).toFixed(1), lastLbl = (o.fmt || (v => v.toFixed(1)))(avg[avg.length - 1]);
-        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".22"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>${f.grid}${xl}${ref}
+        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".22"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>${f.grid}${xl}${ref}${avgLn}
           <path d="${line} L${cur[0].toFixed(1)} ${base} L${X(P[0].x).toFixed(1)} ${base} Z" fill="url(#${gid})"/>
-          ${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="2.3" fill="#fff" stroke="#94a3b8" stroke-width="1.2" class="fill-white dark:fill-gray-900 stroke-slate-400"/>`).join("")}
-          <path d="${line}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke="#2563eb" class="stroke-brand-600"/>
-          <circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="4.6" fill="#2563eb" stroke="#fff" stroke-width="2" class="fill-brand-600 stroke-white dark:stroke-gray-900"/>
+          ${o.raw ? "" : P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="2.3" fill="#fff" stroke="#94a3b8" stroke-width="1.2" class="fill-white dark:fill-gray-900 stroke-slate-400"/>`).join("")}
+          <path d="${o.raw && P[P.length - 1].partial ? smooth(P.slice(0, -1).map(p => [X(p.x), f.Y(p.y)])) : line}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke="#2563eb" class="stroke-brand-600"/>
+          ${o.raw && P[P.length - 1].partial ? `<line x1="${X(P[P.length - 2].x).toFixed(1)}" y1="${f.Y(P[P.length - 2].y).toFixed(1)}" x2="${cur[0].toFixed(1)}" y2="${cur[1].toFixed(1)}" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="3 4" stroke-linecap="round" class="stroke-brand-600"/>` : ""}
+          ${o.raw ? P.slice(0, -1).map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="3.6" fill="${p.flag ? "#f59e0b" : "#2563eb"}" stroke="#fff" stroke-width="1.6" class="stroke-white dark:stroke-gray-900"/>`).join("") : ""}
+          <circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="4.8" fill="${o.raw && P[P.length - 1].partial ? "#fff" : P[P.length - 1].flag && o.raw ? "#f59e0b" : "#2563eb"}" stroke="${o.raw && P[P.length - 1].partial ? "#2563eb" : "#fff"}" stroke-width="2" class="${o.raw && P[P.length - 1].partial ? "fill-white dark:fill-gray-900" : "stroke-white dark:stroke-gray-900"}"/>
           <text x="${(cur[0] - 2).toFixed(1)}" y="${(cur[1] + (prevY < cur[1] ? 17 : -10)).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1d4ed8" class="fill-brand-700 dark:fill-brand-400 stroke-white dark:stroke-gray-900" stroke-width="3" paint-order="stroke" style="font-variant-numeric:tabular-nums">${lastLbl}</text>
           ${P.map(p => `<circle data-r="${esc(fmtDate(p.x, { weekday: "short", day: "numeric", month: "short" }) + " · " + p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg>
-          <div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details · line = 4-run average</div></div>`;
+          <div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">${o.raw ? "Tap a dot for details" + (o.avg ? " · dashed line = " + (o.avgLabel || "average") : "") + (P[P.length - 1].partial ? " · hollow dot = week in progress" : "") + (o.hint ? " · " + o.hint : "") : "Tap a dot for details · line = 4-run average"}</div></div>`;
       }
       function scatter(P, H) {
         const xs = P.map(p => p.x), ys = P.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), ylo = Math.min(...ys), yhi = Math.max(...ys), pad = (yhi - ylo) * 0.1 || 0.05;
@@ -8284,15 +8292,10 @@
         const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H_ - 7}" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}" fill="#64748b" class="fill-slate-500" font-size="9.5">${Math.round(t)}°C</text>`).join("");
         return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="Temperature against efficiency">${f.grid}${xl}<line x1="${X(x0).toFixed(1)}" y1="${f.Y(yAt(x0)).toFixed(1)}" x2="${X(x1).toFixed(1)}" y2="${f.Y(yAt(x1)).toFixed(1)}" stroke="#f97316" stroke-width="2.5" class="stroke-orange-500"/>${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="3" fill="#94a3b8" class="fill-slate-400 dark:fill-slate-500"/><circle data-r="${esc(p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details</div></div>`;
       }
+      // Weekly values are shown as dots on a line, like every other chart
       function barChart(o) {
         const B = o.bars; if (B.length < 2) return `<p class="text-sm text-gray-500">Needs at least 2 weeks of runs.</p>`;
-        const hi = o.max || Math.max(...B.map(b => b.y), o.avg || 0) * 1.1 || 1, f = frame(0, hi, o.fmt), bw = (W_ - ML - MR) / B.length, g = Math.min(8, bw * 0.25);
-        const stp = Math.ceil(B.length / 5), xl = B.map((b, i) => (i % stp === 0 && B.length - 1 - i >= stp * 0.6) || i === B.length - 1 ? `<text x="${(ML + bw * (i + 0.5)).toFixed(1)}" y="${H_ - 7}" text-anchor="middle" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmtDate(b.x)}</text>` : "").join("");
-        const gid = "bg" + (++_cid);
-        const bars = B.map((b, i) => { const y = f.Y(b.y), h = Math.max(0, f.Y(0) - y), fill = b.flag ? `url(#${gid}a)` : b.partial ? `url(#${gid}p)` : `url(#${gid}b)`; return `<path fill="${fill}" d="${topRound(ML + bw * i + g / 2, y, bw - g, h, 4)}"/><rect data-r="${esc(b.t)}" x="${(ML + bw * i).toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${(H_ - MT - MB).toFixed(1)}" fill="transparent"/>`; }).join("");
-        const defs = `<defs><linearGradient id="${gid}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#60a5fa" stop-opacity=".75"/></linearGradient><linearGradient id="${gid}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93c5fd" stop-opacity=".8"/><stop offset="1" stop-color="#bfdbfe" stop-opacity=".45"/></linearGradient><linearGradient id="${gid}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#fbbf24" stop-opacity=".75"/></linearGradient></defs>`;
-        const av = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.2" stroke="#475569" class="stroke-slate-600 dark:stroke-slate-400"/>` : "";
-        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${defs}${f.grid}${xl}${bars}${av}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a bar for details${o.avg ? " · dashed line = " + (o.avgLabel || "average") : ""}${o.hint ? " · " + o.hint : ""}</div></div>`;
+        return lineChart({ pts: B.map(b => ({ x: b.x, y: b.y, t: b.t, flag: b.flag, partial: b.partial })), raw: true, floor0: true, max: o.max, fmt: o.fmt, label: o.label, avg: o.avg, avgLabel: o.avgLabel, hint: o.hint });
       }
       const card = (title, sub, body, why, head) => `<section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 sm:p-5"><div class="flex items-baseline justify-between gap-3"><h3 class="font-semibold">${title}</h3>${head ? `<div class="text-right whitespace-nowrap"><span class="text-lg font-bold">${head[0]}</span>${head[1] ? `<span class="block text-[11px] text-gray-500 -mt-0.5">${head[1]}</span>` : ""}</div>` : ""}</div>${sub ? `<p class="text-xs text-gray-500 mt-0.5 mb-3">${sub}</p>` : '<div class="mb-3"></div>'}${body}${why ? `<p class="mt-3 border-l-2 border-brand-400 pl-3 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">${esc(why)}</p>` : ""}</section>`;
       const tile = (v, l, d, goodUp) => { const cls = d == null || Math.abs(d) < 0.5 ? "text-gray-500" : (goodUp == null ? "text-gray-500" : (d > 0) === goodUp ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400"); return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900 px-3 py-2.5"><div class="text-xl font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div>${d == null ? "" : `<div class="text-[11px] font-semibold ${cls}">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(Math.round(d))}% vs previous 4 weeks</div>`}</div>`; };
@@ -8436,7 +8439,7 @@
         const rcard = card("Recent runs", "", runs, "");
         let bodyHtml;
         if (fitTab === "training") bodyHtml = `<div class="${two}">`
-          + card("Weekly training load", "Mon to Sun · pale bar = this week so far", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy, H.load)
+          + card("Weekly training load", "Mon to Sun · hollow dot = this week so far", barChart({ bars: loadBars, avg: prevAvg || null, avgLabel: "4-wk avg", fmt: v => Math.round(v), label: "Weekly training load", hint: "amber = spike over 50%" }), loadWhy, H.load)
           + card("Weekly distance", "Kilometres per week, Mon to Sun", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy, H.dist)
           + zoneCard(log) + `</div>`;
         else if (fitTab === "fitness") bodyHtml = `<div class="${two}">`
@@ -9413,12 +9416,15 @@
       if (!persistSaved(all)) { alert("Couldn't save. Your browser may be blocking site storage."); return; }
       state.savedId = sp.id; render();
     }
-    function openTrack(id) {
+    function openTrack(id, wk, si) {
       const sp = loadSaved().find(s => s.id === id); if (!sp) return;
-      track.sp = sp; track.built = buildPlan(sp.params); track.week = sp.week || 1; track.short = {};
+      track.sp = sp; track.built = buildPlan(sp.params); track.week = wk || sp.week || 1; track.short = {};
+      if (wk && si != null) dayOpen["t-" + wk + "|" + si] = true;
       const list = document.getElementById("myPlansList"), a = document.getElementById("activePlanView");
       if (list) list.innerHTML = ""; if (a) a.classList.remove("hidden");
-      renderTrackView(); window.scrollTo({ top: 0 });
+      renderTrackView();
+      const tgt = wk && si != null ? document.querySelector('[data-daycard="t-' + wk + "|" + si + '"]') : null;
+      if (tgt) setTimeout(() => tgt.scrollIntoView({ block: "start" }), 50); else window.scrollTo({ top: 0 });
     }
     function saveTrack() {
       const all = loadSaved(), i = all.findIndex(s => s.id === track.sp.id);
@@ -9569,7 +9575,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.40";
+    const APP_VERSION = "4.41";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -10377,7 +10383,7 @@
                 const wk = wi + 1, mon = addD(mon0, (wk - cur) * 7);
                 W.sessions.forEach(S => {
                   const pre = wk + "|" + S.si + "|", logged = Object.keys(sp.log || {}).some(k => k.indexOf(pre) === 0 && (sp.log[k].sets || []).some(s => s.w > 0 || s.r > 0));
-                  put(dk(addD(mon, S.day)), { kind: "gym", sp: sp.id, w: wk, title: S.title, n: S.exs.length, names: S.exs.slice(0, 4).map(x => x.name), done: logged });
+                  put(dk(addD(mon, S.day)), { kind: "gym", sp: sp.id, w: wk, si: S.si, title: S.title, n: S.exs.length, names: S.exs.slice(0, 4).map(x => x.name), done: logged });
                 });
               });
             }
@@ -10406,8 +10412,8 @@
         d.done = !d.done; persistPlans(plans);
       }
       function openEvent(e) {
-        if (e.kind === "gym") { switchTab("myplans"); setTimeout(() => { try { window.__gym.openTrack(e.sp); } catch (x) {} }, 30); }
-        else { switchTab("myplans"); setTimeout(() => { try { openPlanForTracking(e.plan); } catch (x) {} }, 30); }
+        if (e.kind === "gym") { switchTab("myplans"); setTimeout(() => { try { window.__gym.openTrack(e.sp, e.w, e.si); } catch (x) {} }, 30); }
+        else { switchTab("myplans"); setTimeout(() => { try { openPlanForTracking(e.plan, { w: e.w, d: e.d }); } catch (x) {} }, 30); }
       }
 
       // ----- Today strip (top of every main page) -----
@@ -10427,20 +10433,20 @@
           const a = accent(e);
           return `<div class="flex items-center gap-3 py-2">
             <span class="w-1 self-stretch rounded-full ${a.bar}"></span>
-            <div class="min-w-0 flex-1"><p class="text-[11px] font-semibold uppercase tracking-wide ${e.done ? "text-gray-400" : "text-gray-500 dark:text-gray-400"}">${label(e)}${sub(e) ? " · " + sub(e) : ""}</p>
+            <div ${e.kind === "race" ? "" : `role="button" tabindex="0" data-ts-ev="${i}"`} class="min-w-0 flex-1 ${e.kind === "race" ? "" : "cursor-pointer"}"><p class="text-[11px] font-semibold uppercase tracking-wide ${e.done ? "text-gray-400" : "text-gray-500 dark:text-gray-400"}">${label(e)}${sub(e) ? " · " + sub(e) : ""}</p>
             <p class="text-sm font-semibold truncate ${e.done ? "line-through text-gray-400" : "text-gray-900 dark:text-gray-100"}">${esc(e.title)}</p></div>
             ${e.kind === "race" ? "" : `<button type="button" data-ts-done="${i}" aria-label="${e.done ? "Mark not done" : "Mark done"}" class="shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition ${e.done ? "bg-green-500 border-green-500 text-white" : "border-gray-300 dark:border-gray-600 text-transparent hover:border-brand-500"}">${ICON.check}</button>`}
           </div>`;
         }).join("") : `<div class="py-2"><p class="text-sm font-semibold text-gray-900 dark:text-gray-100">Rest day</p>${nextTxt ? `<p class="text-xs text-gray-500 mt-0.5">${esc(nextTxt)}</p>` : ""}</div>`;
         el.innerHTML = `<section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">
           <div class="flex items-stretch">
-            <button type="button" data-ts-open class="shrink-0 w-[4.5rem] flex flex-col items-center justify-center bg-gradient-to-b from-brand-700 to-brand-900 text-white py-3" aria-label="Open calendar">
+            <button type="button" ${ev.length ? 'data-ts-ev="0"' : "data-ts-open"} class="shrink-0 w-[4.5rem] flex flex-col items-center justify-center bg-gradient-to-b from-brand-700 to-brand-900 text-white py-3" aria-label="${ev.length ? "Open today's workout" : "Open calendar"}">
               <span class="text-[10px] font-semibold uppercase tracking-widest text-white/70">${WD[(now.getDay() + 6) % 7]}</span>
               <span class="text-2xl font-bold leading-none my-0.5">${now.getDate()}</span>
               <span class="text-[10px] font-semibold uppercase tracking-widest text-white/70">${MON[now.getMonth()].slice(0, 3)}</span>
             </button>
             <div class="flex-1 min-w-0 px-4 py-1.5 divide-y divide-gray-100 dark:divide-gray-800">${rows}</div>
-            <button type="button" data-ts-open class="shrink-0 px-3 text-gray-400 hover:text-brand-600" aria-label="Open calendar"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+            <button type="button" ${ev.length ? 'data-ts-ev="0"' : "data-ts-open"} class="shrink-0 px-3 text-gray-400 hover:text-brand-600" aria-label="${ev.length ? "Open today's workout" : "Open calendar"}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
           </div></section>`;
       }
 
@@ -10521,8 +10527,9 @@
       }
       document.addEventListener("click", e => {
         const t = e.target;
-        const b = t.closest && t.closest("[data-cal-day],[data-cal-nav],[data-cal-today],[data-cal-done],[data-cal-open],[data-cal-plans],[data-ts-open],[data-ts-done]"); if (!b) return;
+        const b = t.closest && t.closest("[data-cal-day],[data-cal-nav],[data-cal-today],[data-cal-done],[data-cal-open],[data-cal-plans],[data-ts-open],[data-ts-done],[data-ts-ev]"); if (!b) return;
         if (b.hasAttribute("data-ts-open")) { switchTab("calendar"); return; }
+        if (b.hasAttribute("data-ts-ev")) { const e2 = todayEv[+b.getAttribute("data-ts-ev")]; if (e2 && e2.kind !== "race") openEvent(e2); else switchTab("calendar"); return; }
         if (b.hasAttribute("data-ts-done")) { const e2 = todayEv[+b.getAttribute("data-ts-done")]; if (e2) { toggleDone(e2); strip(); } return; }
         if (b.hasAttribute("data-cal-plans")) { switchTab("myplans"); return; }
         if (b.hasAttribute("data-cal-day")) { sel = b.getAttribute("data-cal-day"); const d = new Date(sel + "T12:00:00"); view = new Date(d.getFullYear(), d.getMonth(), 1); render(); return; }
