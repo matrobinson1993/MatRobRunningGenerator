@@ -677,9 +677,18 @@
               <select id="prevType" class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
                 <option value="race">Previous race</option>
                 <option value="longest">Longest recent run (training)</option>
+                <option value="test12">12-minute all-out test</option>
               </select>
             </div>
-            <div>
+            <div id="test12Wrap" class="hidden">
+              <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Distance covered in 12 minutes</label>
+              <div class="flex items-center gap-1">
+                <input id="test12M" type="number" min="800" max="6000" step="10" value="2800" class="w-20 px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center font-semibold text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+                <span class="text-sm text-gray-500">metres</span>
+              </div>
+              <p class="text-xs text-gray-500 mt-1.5">Run as far as you can in 12 minutes on a flat track or path, with an even effort the whole way. Going out too fast will lower the result.</p>
+            </div>
+            <div id="prevDistWrap">
               <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Distance</label>
               <div class="flex flex-wrap gap-1" id="prevDistBtns">
                 <button type="button" data-prevdist="5" class="prev-dist-btn px-2 py-1 rounded-md border-2 border-brand-600 bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 font-semibold text-xs">5K</button>
@@ -693,7 +702,7 @@
                 <span class="text-xs text-gray-500 ml-1">km</span>
               </div>
             </div>
-            <div>
+            <div id="prevTimeWrap">
               <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Time achieved</label>
               <div class="flex items-center gap-1">
                 <input id="prevHours" type="number" min="0" max="8" value="0" class="w-11 px-1 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-center font-semibold text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
@@ -1216,7 +1225,7 @@
       <dl class="text-sm text-gray-700 dark:text-gray-300 space-y-2 leading-relaxed">
         <div><dt class="inline font-semibold">How it feels: </dt><dd class="inline">Relaxed and conversational. You can speak full sentences, and you finish feeling like you could do it again tomorrow.</dd></div>
         <div><dt class="inline font-semibold">Why we train here: </dt><dd class="inline">This is where most of your training happens. It builds your aerobic base, strengthens muscles, tendons and bones gradually, and lets you recover from harder days. It is the best protection against injury.</dd></div>
-        <div><dt class="inline font-semibold">How the pace is set: </dt><dd class="inline">Worked out from a recent race result, as a percentage of your maximum aerobic capacity. The pace range runs from the fastest you should go (about 70%) down to a slower, more comfortable pace (about 66%). If in doubt, go slower.</dd></div>
+        <div><dt class="inline font-semibold">How the pace is set: </dt><dd class="inline">Worked out from a recent race result, as a percentage of your maximum aerobic capacity. The pace range runs from the fastest you should go (about 68%) down to a slower, more comfortable pace (about 64%). If in doubt, go slower.</dd></div>
         <div><dt class="inline font-semibold">In your plans: </dt><dd class="inline">All easy runs, recovery days and warm-ups. Roughly 80% of your weekly kilometres.</dd></div>
       </dl>
       <div class="mt-3 text-sm font-semibold text-brand-700 dark:text-brand-300" data-zone-pace="easy"></div>
@@ -1229,7 +1238,7 @@
       <dl class="text-sm text-gray-700 dark:text-gray-300 space-y-2 leading-relaxed">
         <div><dt class="inline font-semibold">How it feels: </dt><dd class="inline">Gentle and steady. The pace should feel almost too slow early on, and you should still be able to chat at the end.</dd></div>
         <div><dt class="inline font-semibold">Why we train here: </dt><dd class="inline">Builds endurance, fatigue resistance and the habit of fuelling during a run. Going a touch slower than easy keeps the extra distance from costing you more recovery.</dd></div>
-        <div><dt class="inline font-semibold">How the pace is set: </dt><dd class="inline">About 62–66% of your maximum aerobic capacity, so a little slower than your easy pace.</dd></div>
+        <div><dt class="inline font-semibold">How the pace is set: </dt><dd class="inline">About 60–64% of your maximum aerobic capacity, so a little slower than your easy pace.</dd></div>
         <div><dt class="inline font-semibold">In your plans: </dt><dd class="inline">Weekend long runs, and the easy parts of long runs with faster finishes or race-pace blocks. Ultra plans use this pace for every long run.</dd></div>
       </dl>
       <div class="mt-3 text-sm font-semibold text-brand-700 dark:text-brand-300" data-zone-pace="long"></div>
@@ -1967,6 +1976,8 @@
     // One VDOT score drives every training pace. In the race program VDOT comes from the goal
     // race (goal pace x distance); the single-workout page derives it from the easy pace entered.
     let vdotOverride = null;
+    // Easy range as a share of maximum aerobic capacity. The fast end is a ceiling, not a target: slower is fine.
+    const EASY_FAST_PCT = 0.68, EASY_SLOW_PCT = 0.645, LONG_FAST_PCT = 0.645, LONG_SLOW_PCT = 0.605;
     function vdotOfRace(distM, timeSec) {
       const t = timeSec / 60, v = distM / t;
       return (-4.60 + 0.182258 * v + 0.000104 * v * v) /
@@ -1988,7 +1999,7 @@
     }
     function vdotFromEasyPace(easySec) {
       const v = 60000 / easySec;
-      return Math.max(25, Math.min(90, (-4.60 + 0.182258 * v + 0.000104 * v * v) / 0.697));
+      return Math.max(25, Math.min(90, (-4.60 + 0.182258 * v + 0.000104 * v * v) / EASY_FAST_PCT));
     }
     function savedCalcVdot() {
       try { const v = parseFloat(localStorage.getItem("mrCalcVdot")); return v >= 25 && v <= 90 ? v : null; } catch (e) { return null; }
@@ -2018,7 +2029,7 @@
     let _pmKey = null, _pmVal = null;
     /**
      * Training paces in sec/km. Percentages are % of VDOT (Daniels' %VO2max); the rest are race-equivalent paces.
-     *   E     easy (69.7% - fast end of the easy range)   float  just above easy (75%)
+     *   E     easy (68% - fast end of the easy range)   float  just above easy (75%)
      *   M     marathon pace          T  threshold (88.1%)     I  interval (97.3%)
      *   r400  1500 m race pace (repetition-style speed)     r600  2 km race pace     r800  3 km race pace
      *   mile  5 km race pace         k2  92.5%                mile2 90%                cv  92.5%
@@ -2033,11 +2044,11 @@
       _pmKey = key;
       _pmVal = {
         vdot: v,
-        R: ae(0.60), E: ae(0.697), Emid: ae(0.6785), eFast: ae(0.697), eSlow: ae(0.66), float: at(0.75),
+        R: ae(0.60), E: ae(EASY_FAST_PCT), Emid: ae((EASY_FAST_PCT + EASY_SLOW_PCT) / 2), eFast: ae(EASY_FAST_PCT), eSlow: ae(EASY_SLOW_PCT), float: at(0.75),
         M: rp(42195), T: at(0.881), over: at(0.905), under: at(0.85),
         I: at(0.973), r400: rp(1500), r600: rp(2000), r800: rp(3000),
         mile: rp(5000), k2: at(0.925), mile2: at(0.90), cv: at(0.925), r3k: rp(3000), r5k: rp(5000),
-        L: ae(0.64), lFast: ae(0.66), lSlow: ae(0.62),
+        L: ae((LONG_FAST_PCT + LONG_SLOW_PCT) / 2), lFast: ae(LONG_FAST_PCT), lSlow: ae(LONG_SLOW_PCT),
         ladder1200: at(0.955),
         cut1: at(0.80), cut2: rp(42195), cut3: at(0.855), cut4: at(0.881)
       };
@@ -2051,7 +2062,7 @@
     }
     function PRab(fastSec, slowSec) { return `${formatPace(fastSec)} – ${formatPace(slowSec)}`; }
 
-    /** Long-run pace: a touch slower than easy (~64% of VDOT) so time on feet stays aerobic */
+    /** Long-run pace: a touch slower than easy (~62% of VDOT) so time on feet stays aerobic */
     /** Recovery pace: 60% of VDOT, used for cool-downs and jog recoveries (±10 s/km) */
     function getRecPace() { const m = PMdl(); return PR(m.R, 10); }
     function getLongPace() { const m = PMdl(); return PRab(m.lFast, m.lSlow); }
@@ -2126,11 +2137,17 @@
       const h = parseInt(document.getElementById("prevHours").value) || 0;
       const m = parseInt(document.getElementById("prevMin").value) || 0;
       const s = parseInt(document.getElementById("prevSec").value) || 0;
-      const prevTimeSec = h * 3600 + m * 60 + s;
-      const prevD = getPrevDistance();
+      const isTest = document.getElementById("prevType").value === "test12";
+      const testM = parseFloat(document.getElementById("test12M")?.value) || 0;
+      const prevTimeSec = isTest ? 720 : h * 3600 + m * 60 + s;
+      const prevD = isTest ? testM / 1000 : getPrevDistance();
       const targetD = getRaceKm();
       const isTraining = document.getElementById("prevType").value === "longest";
 
+      if (isTest && (testM < 800 || testM > 6000)) {
+        alert("Please enter the distance you covered in 12 minutes (800 to 6,000 metres).");
+        return;
+      }
       if (prevTimeSec < 60) {
         alert("Please enter a valid previous time.");
         return;
@@ -2143,9 +2160,13 @@
           if (typeof refreshCalcVdotOption === "function") refreshCalcVdotOption();
         } catch (e) {}
       }
-      const sameDistance = Math.abs(prevD - targetD) / targetD < 0.08;
+      const sameDistance = !isTest && Math.abs(prevD - targetD) / targetD < 0.08;
       let baseline;
-      if (sameDistance) {
+      if (isTest) {
+        // a 12 minute all-out effort is a race-style effort: convert through the fitness score, not a distance ratio
+        const pv = Math.max(25, Math.min(90, vdotOfRace(testM, 720)));
+        baseline = racePaceAtVdot(pv, targetD * 1000) * targetD;
+      } else if (sameDistance) {
         baseline = prevTimeSec;
       } else {
         baseline = predictRaceTime(prevD, prevTimeSec, targetD, isTraining);
@@ -2178,8 +2199,8 @@
       box.classList.remove("hidden");
       box.innerHTML = `
         <div class="text-sm font-medium text-indigo-800 dark:text-indigo-200 mb-2">
-          Suggested ${getRaceLabel()} goals from your ${isTraining ? "longest run" : "previous race"}
-          (${prevD} km in ${formatFinishTime(prevTimeSec)})
+          Suggested ${getRaceLabel()} goals from your ${isTest ? "12-minute test" : isTraining ? "longest run" : "previous race"}
+          (${isTest ? Math.round(testM).toLocaleString() + " m in 12:00" : prevD + " km in " + formatFinishTime(prevTimeSec)})
           ${sameDistance ? "— aiming faster after a training block" : "— converted + training-block improvement"}
         </div>
         <div class="grid sm:grid-cols-3 gap-3 mb-3">
@@ -2249,7 +2270,7 @@
       const items = [
         { label: "Goal Pace", value: formatPace(goalPaceSec), color: "bg-brand-600 text-white", sub: "/km" },
         { label: "Goal Finish Time", value: formatFinishTime(finishSec), color: "bg-indigo-100 dark:bg-indigo-900/40 text-indigo-800 dark:text-indigo-200", sub: getRaceLabel() },
-        { label: "Easy / Conversational", value: getEasyPace(), color: "bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200", sub: "/km" },
+        { label: "Easy / Conversational", value: getEasyPace(), color: "bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200", sub: "/km · slower is fine" },
         { label: "Short Repeats", value: PRab(PMdl().r400 - 2, PMdl().r800 + 2), color: "bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200", sub: "/km (400→800)" },
         { label: "Medium Intervals", value: PRab(PMdl().I - 2, PMdl().mile + 2), color: "bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-200", sub: "/km (1 km→mile)" },
         { label: "Tempo", value: PR(PMdl().T), color: "bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-200", sub: "/km" }
@@ -5171,8 +5192,8 @@
       }
       const P = f => formatPace(paceAtPctVdot(v, f));
       const rows = [
-        ["easy", "Easy", `${P(0.697)} – ${P(0.66)}`],
-        ["long", "Long run", `${P(0.66)} – ${P(0.62)}`],
+        ["easy", "Easy", `${P(EASY_FAST_PCT)} – ${P(EASY_SLOW_PCT)}`],
+        ["long", "Long run", `${P(LONG_FAST_PCT)} – ${P(LONG_SLOW_PCT)}`],
         ["marathon", "Marathon", formatPace(racePaceAtVdot(v, 42195))],
         ["threshold", "Threshold", P(0.881)],
         ["interval", "Interval", P(0.973)],
@@ -5216,8 +5237,8 @@
         const v = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);   // m/min
         return 60000 / v;
       };
-      // Easy pace: fast end of the easy range (69.7% of maximum aerobic capacity)
-      const chartEasy = vdot => paceAtPct(vdot, 0.697);
+      // Easy pace: fast end of the easy range (68% of maximum aerobic capacity)
+      const chartEasy = vdot => paceAtPct(vdot, EASY_FAST_PCT);
       const setIf = (idMin, idSec, sec) => {
         const a = $(idMin), b = $(idSec);
         if (a && b) { a.value = Math.floor(sec / 60); b.value = Math.round(sec % 60); }
@@ -5240,7 +5261,7 @@
         if (!isFinite(vdot) || vdot > 85) { msg("That result is faster than this calculator covers. Please check the distance and time."); return; }
         if (vdot < 25) { msg("Your result is below the range this calculator covers, which is completely fine. Use the talk test and the heart rate method below to set your easy pace, keep it relaxed, and come back to recalculate as you get fitter."); return; }
         msg("");
-        const fast = paceAtPct(vdot, 0.697), slow = paceAtPct(vdot, 0.66), chart = chartEasy(vdot);
+        const fast = paceAtPct(vdot, EASY_FAST_PCT), slow = paceAtPct(vdot, EASY_SLOW_PCT), chart = chartEasy(vdot);
         const sl = $("vdotSlider");
         sl.min = Math.round(fast); sl.max = Math.round(slow); sl.step = 1;
         sl.value = Math.min(Math.round(slow), Math.max(Math.round(fast), Math.round(chart)));
@@ -5297,6 +5318,16 @@
       refreshCalcVdotOption();
     })();
 
+    (function initPrevType() {
+      const sel = document.getElementById("prevType"); if (!sel) return;
+      const upd = () => {
+        const t = sel.value === "test12";
+        document.getElementById("test12Wrap")?.classList.toggle("hidden", !t);
+        document.getElementById("prevDistWrap")?.classList.toggle("hidden", t);
+        document.getElementById("prevTimeWrap")?.classList.toggle("hidden", t);
+      };
+      sel.addEventListener("change", upd); upd();
+    })();
     (function initEasyAtFit() {
       const cb = document.getElementById("easyAtFit"); if (!cb) return;
       try { cb.checked = localStorage.getItem("mrEasyAtFit") === "1"; } catch (e) {}
@@ -5328,7 +5359,7 @@
       let rh = "", ph = "";
       for (let v = 25; v <= 85; v++) {
         rh += tr(v, dists.map(d => hms(racePaceAtVdot(v, d) * d / 1000)));
-        const e = paceAtPctVdot(v, 0.697);
+        const e = paceAtPctVdot(v, EASY_FAST_PCT);
         ph += tr(v, [formatPace(e), formatPace(e * 1.609344), formatPace(racePaceAtVdot(v, 42195)), formatPace(paceAtPctVdot(v, 0.881)), formatPace(paceAtPctVdot(v, 0.973))]);
       }
       rb.innerHTML = rh; pb.innerHTML = ph;
@@ -9421,7 +9452,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.33";
+    const APP_VERSION = "4.34";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
