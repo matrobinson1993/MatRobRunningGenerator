@@ -196,6 +196,7 @@
         <button type="button" id="tabEasy" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Easy Pace</button>
         <button type="button" id="tabZones" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Training Zones</button>
         <button type="button" id="tabWarmup" class="tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Warm-Up</button>
+        <button type="button" id="tabCalendar" class="tab-btn flex-1 min-w-[100px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Calendar</button>
         <button type="button" id="tabMyPlans" class="tab-btn flex-1 min-w-[100px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">My Plans</button>
         <button type="button" id="tabFitness" class="tab-btn flex-1 min-w-[100px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">My Fitness</button>
         <button type="button" id="tabDevices" class="tab-btn flex-1 min-w-[140px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center">Watch Setup</button>
@@ -203,6 +204,8 @@
       </nav>
     </div>
   </header>
+
+  <div id="todayStrip" class="no-print max-w-6xl mx-auto px-4 pt-4 hidden"></div>
 
   <!-- BUILDER VIEW -->
   <main id="viewBuilder" class="max-w-6xl mx-auto px-4 py-8 space-y-10">
@@ -1403,6 +1406,7 @@
 
   <!-- MY FITNESS VIEW -->
   <main id="viewFitness" class="max-w-6xl mx-auto px-4 py-8 hidden"><div id="fitnessRoot"></div></main>
+  <main id="viewCalendar" class="max-w-3xl mx-auto px-4 py-6 hidden"><div id="calendarRoot"></div></main>
 
   <!-- MY PLANS VIEW -->
   <main id="viewMyPlans" class="max-w-6xl mx-auto px-4 py-8 hidden">
@@ -2533,7 +2537,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 400m @ ${pace400}/km`,
-            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2556,7 +2560,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 600m @ ${pace600}/km`,
-            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2579,7 +2583,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 800m @ ${pace800}/km`,
-            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -2602,7 +2606,7 @@
           steps: [
             `1. Warm-up: ${wuKm} km @ ${easyPace}/km + 4–6 × 20–30s strides`,
             `2. Main: ${reps} × 1,000m @ ${PR(PM.I)}/km`,
-            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each (about the rep time)`,
+            `   Recovery: ${fmtRecSec(recS)} walk or easy jog after each`,
             `   Quality work: ${workKm} km`,
             `3. Cool-down: ${cdKm} km @ ${getRecPace()}/km`,
             `Total ≈ ${totKm} km · ~${totalMin} min`
@@ -5208,6 +5212,7 @@
       const fitV = document.getElementById("viewFitness"), tabF = document.getElementById("tabFitness");
       const tabE = document.getElementById("tabEasy");
       const tabW = document.getElementById("tabWarmup");
+      const calV = document.getElementById("viewCalendar"), tabC = document.getElementById("tabCalendar");
       const inactive = "tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium text-white/90 hover:bg-white/15 text-center";
       const active = "tab-btn flex-1 min-w-[120px] px-2 py-2 font-medium bg-white text-brand-800 text-center";
 
@@ -5216,6 +5221,8 @@
       myPlans.classList.add("hidden");
       if (devices) devices.classList.add("hidden");
       if (fitV) fitV.classList.add("hidden");
+      if (calV) calV.classList.add("hidden");
+      if (tabC) tabC.className = inactive;
       if (tabF) tabF.className = inactive;
       if (easy) easy.classList.add("hidden");
       if (warmup) warmup.classList.add("hidden");
@@ -5239,6 +5246,10 @@
         myPlans.classList.remove("hidden");
         tabM.className = active;
         renderMyPlansList();
+      } else if (tab === "calendar") {
+        if (calV) calV.classList.remove("hidden");
+        if (tabC) tabC.className = active;
+        if (window.Cal) window.Cal.open();
       } else if (tab === "fitness") {
         if (fitV) fitV.classList.remove("hidden");
         if (tabF) tabF.className = active;
@@ -5480,6 +5491,7 @@
       if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
     }));
     document.getElementById("tabMyPlans").addEventListener("click", () => switchTab("myplans"));
+    document.getElementById("tabCalendar").addEventListener("click", () => switchTab("calendar"));
     document.getElementById("tabFitness").addEventListener("click", () => switchTab("fitness"));
     document.getElementById("tabDevices").addEventListener("click", () => switchTab("devices"));
     document.getElementById("backToBuilder").addEventListener("click", () => switchTab("builder"));
@@ -5915,7 +5927,7 @@
         }
 
         title = chosen.name;
-        const recLabel = fmtRecSec(shortRecS) + " walk or easy jog after each (about the rep time)";
+        const recLabel = fmtRecSec(shortRecS) + " walk or easy jog after each";
         const paceLabel = chosen.type === "400" ? PR(PM.r400)
           : chosen.type === "600" ? PR(PM.r600)
           : PR(PM.r800);
@@ -5976,7 +5988,7 @@
         steps = [
           `1. Warm-up: ${sessWu} km @ ${easyPaceStr}/km + strides`,
           `2. Main: ${chosen.reps} × ${chosen.dist === 1.6 ? "1.6 km (1 Mile)" : "1,000m"} @ ${chosen.dist === 1 ? PR(PM.I) : PR(PM.mile)}/km`,
-          `   Recovery: ${chosen.dist === 1 ? fmtRecSec(medRecS) + " walk or easy jog after each (about the rep time)" : "2 min walk or rest after each"}`,
+          `   Recovery: ${chosen.dist === 1 ? fmtRecSec(medRecS) + " walk or easy jog after each" : "2 min walk or rest after each"}`,
           `   Quality work: ${workKm} km`,
           `3. Cool-down: ${sessCd} km @ ${recStr}/km`
         ];
@@ -8154,7 +8166,6 @@
           else if (d >= 15) L.push(`Reps on target rose from ${Math.round(p.ok * 100)}% to ${Math.round(c.ok * 100)}%.`);
         }
         const RC = recov(); if (RC && RC.flags.length >= 1 && (/this week|last week/.test(unit)) && ((c.ef && p.ef && (c.ef - p.ef) / p.ef <= -0.03) || (c.ok != null && p.ok != null && c.ok - p.ok <= -0.15) || (ratio != null && ratio > 1.25))) L.push(`Your watch agrees: ${RC.flags.join("; ")}.`);
-        if (c.drift != null && c.drift >= 5) L.push(`Heart rate drifted ${c.drift.toFixed(0)}% on easy runs. Over 5% can mean heat or fatigue.`);
         return L;
       }
       function summaryHtml(log) {
@@ -8231,9 +8242,22 @@
       const W_ = 340, H_ = 190, ML = 40, MR = 10, MT = 10, MB = 26;
       function frame(lo, hi, fmt, xl) {
         const tk = nice(lo, hi, 4), a = tk[0], b = tk[tk.length - 1], Y = v => MT + (1 - (v - a) / ((b - a) || 1)) * (H_ - MT - MB);
-        const grid = tk.map(v => `<line x1="${ML}" x2="${W_ - MR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e2e8f0" class="stroke-slate-200 dark:stroke-slate-700" stroke-width="1"/><text x="${ML - 5}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmt(v)}</text>`).join("");
+        const grid = tk.map(v => `<line x1="${ML}" x2="${W_ - MR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e2e8f0" class="stroke-slate-200 dark:stroke-slate-700" stroke-width="1" stroke-dasharray="1.5 4" stroke-linecap="round"/><text x="${ML - 6}" y="${(Y(v) + 3.2).toFixed(1)}" text-anchor="end" fill="#94a3b8" class="fill-slate-400" font-size="9.5" style="font-variant-numeric:tabular-nums">${fmt(v)}</text>`).join("");
         return { Y, grid, a, b, xl };
       }
+      let _cid = 0;
+      // Smooth curve through points (control points are clamped so the line never overshoots the data)
+      const smooth = pts => {
+        if (pts.length < 3) return pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+        let d = "M" + pts[0][0].toFixed(1) + " " + pts[0][1].toFixed(1);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2, lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]);
+          const c1y = Math.max(lo, Math.min(hi, p1[1] + (p2[1] - p0[1]) / 6)), c2y = Math.max(lo, Math.min(hi, p2[1] - (p3[1] - p1[1]) / 6));
+          d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)} ${c1y.toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)} ${c2y.toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+        }
+        return d;
+      };
+      const topRound = (x, y, w, h, r) => { r = Math.min(r, w / 2, h); return h <= 0 ? "" : `M${x.toFixed(1)} ${(y + h).toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + r).toFixed(1)} ${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)} ${y.toFixed(1)} ${(x + w).toFixed(1)} ${(y + r).toFixed(1)}V${(y + h).toFixed(1)}Z`; };
       function lineChart(o) {
         const P = o.pts; if (P.length < 2) return `<p class="text-sm text-gray-500">Needs at least 2 runs.</p>`;
         const ys = P.map(p => p.y).concat(o.ref ? [o.ref.v] : []);
@@ -8242,11 +8266,16 @@
         const nx = 4, xl = Array.from({ length: nx }, (_, i) => x0 + (x1 - x0) * i / (nx - 1)).map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H_ - 7}" text-anchor="${i === 0 ? "start" : i === nx - 1 ? "end" : "middle"}" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmtDate(t)}</text>`).join("");
         const avg = P.map((p, i) => { const w = P.slice(Math.max(0, i - 3), i + 1); return mean(w.map(q => q.y)); });
         const ref = o.ref ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.ref.v).toFixed(1)}" y2="${f.Y(o.ref.v).toFixed(1)}" stroke-dasharray="3 3" stroke="#fb923c" class="stroke-orange-400" stroke-width="1.2"/><text x="${W_ - MR}" y="${(f.Y(o.ref.v) - 3).toFixed(1)}" text-anchor="end" fill="#f97316" class="fill-orange-500" font-size="9">${esc(o.ref.label)}</text>` : "";
-        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${f.grid}${xl}${ref}
-          <path d="${P.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + f.Y(avg[i]).toFixed(1)).join(" ")}" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke="#3b82f6" class="stroke-brand-500"/>
-          <path d="${P.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + f.Y(p.y).toFixed(1)).join(" ")}" fill="none" stroke-width="1" stroke="#cbd5e1" class="stroke-slate-300 dark:stroke-slate-600"/>
-          ${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="2.6" fill="#94a3b8" class="fill-slate-400 dark:fill-slate-500"/><circle data-r="${esc(fmtDate(p.x, { weekday: "short", day: "numeric", month: "short" }) + " · " + p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg>
-          <div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details · blue line = 4-run average</div></div>`;
+        const gid = "lg" + (++_cid), prevY = f.Y(avg[Math.max(0, avg.length - 2)]), cur = [X(P[P.length - 1].x), f.Y(avg[avg.length - 1])], line = smooth(P.map((p, i) => [X(p.x), f.Y(avg[i])]));
+        const base = (H_ - MB).toFixed(1), lastLbl = (o.fmt || (v => v.toFixed(1)))(avg[avg.length - 1]);
+        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".22"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>${f.grid}${xl}${ref}
+          <path d="${line} L${cur[0].toFixed(1)} ${base} L${X(P[0].x).toFixed(1)} ${base} Z" fill="url(#${gid})"/>
+          ${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="2.3" fill="#fff" stroke="#94a3b8" stroke-width="1.2" class="fill-white dark:fill-gray-900 stroke-slate-400"/>`).join("")}
+          <path d="${line}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke="#2563eb" class="stroke-brand-600"/>
+          <circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="4.6" fill="#2563eb" stroke="#fff" stroke-width="2" class="fill-brand-600 stroke-white dark:stroke-gray-900"/>
+          <text x="${(cur[0] - 2).toFixed(1)}" y="${(cur[1] + (prevY < cur[1] ? 17 : -10)).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1d4ed8" class="fill-brand-700 dark:fill-brand-400 stroke-white dark:stroke-gray-900" stroke-width="3" paint-order="stroke" style="font-variant-numeric:tabular-nums">${lastLbl}</text>
+          ${P.map(p => `<circle data-r="${esc(fmtDate(p.x, { weekday: "short", day: "numeric", month: "short" }) + " · " + p.t)}" cx="${X(p.x).toFixed(1)}" cy="${f.Y(p.y).toFixed(1)}" r="11" fill="transparent"/>`).join("")}</svg>
+          <div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a dot for details · line = 4-run average</div></div>`;
       }
       function scatter(P, H) {
         const xs = P.map(p => p.x), ys = P.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), ylo = Math.min(...ys), yhi = Math.max(...ys), pad = (yhi - ylo) * 0.1 || 0.05;
@@ -8259,9 +8288,11 @@
         const B = o.bars; if (B.length < 2) return `<p class="text-sm text-gray-500">Needs at least 2 weeks of runs.</p>`;
         const hi = o.max || Math.max(...B.map(b => b.y), o.avg || 0) * 1.1 || 1, f = frame(0, hi, o.fmt), bw = (W_ - ML - MR) / B.length, g = Math.min(8, bw * 0.25);
         const stp = Math.ceil(B.length / 5), xl = B.map((b, i) => (i % stp === 0 && B.length - 1 - i >= stp * 0.6) || i === B.length - 1 ? `<text x="${(ML + bw * (i + 0.5)).toFixed(1)}" y="${H_ - 7}" text-anchor="middle" fill="#64748b" class="fill-slate-500" font-size="9.5">${fmtDate(b.x)}</text>` : "").join("");
-        const bars = B.map((b, i) => { const y = f.Y(b.y), h = Math.max(0, f.Y(0) - y), cls = b.flag ? "fill-amber-400" : b.partial ? "fill-brand-200" : "fill-brand-400", fc = b.flag ? "#fbbf24" : b.partial ? "#bfdbfe" : "#60a5fa"; return `<rect fill="${fc}" x="${(ML + bw * i + g / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - g).toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="${cls}"/><rect data-r="${esc(b.t)}" x="${(ML + bw * i).toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${(H_ - MT - MB).toFixed(1)}" fill="transparent"/>`; }).join("");
-        const av = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.5" stroke="#64748b" class="stroke-slate-500"/><text x="${W_ - MR}" y="${(f.Y(o.avg) - 3).toFixed(1)}" text-anchor="end" fill="#64748b" class="fill-slate-500" font-size="9">${esc(o.avgLabel)}</text>` : "";
-        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${f.grid}${xl}${bars}${av}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a bar for details${o.hint ? " · " + o.hint : ""}</div></div>`;
+        const gid = "bg" + (++_cid);
+        const bars = B.map((b, i) => { const y = f.Y(b.y), h = Math.max(0, f.Y(0) - y), fill = b.flag ? `url(#${gid}a)` : b.partial ? `url(#${gid}p)` : `url(#${gid}b)`; return `<path fill="${fill}" d="${topRound(ML + bw * i + g / 2, y, bw - g, h, 4)}"/><rect data-r="${esc(b.t)}" x="${(ML + bw * i).toFixed(1)}" y="${MT}" width="${bw.toFixed(1)}" height="${(H_ - MT - MB).toFixed(1)}" fill="transparent"/>`; }).join("");
+        const defs = `<defs><linearGradient id="${gid}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#60a5fa" stop-opacity=".75"/></linearGradient><linearGradient id="${gid}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93c5fd" stop-opacity=".8"/><stop offset="1" stop-color="#bfdbfe" stop-opacity=".45"/></linearGradient><linearGradient id="${gid}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#fbbf24" stop-opacity=".75"/></linearGradient></defs>`;
+        const av = o.avg ? `<line x1="${ML}" x2="${W_ - MR}" y1="${f.Y(o.avg).toFixed(1)}" y2="${f.Y(o.avg).toFixed(1)}" stroke-dasharray="4 3" stroke-width="1.2" stroke="#475569" class="stroke-slate-600 dark:stroke-slate-400"/>` : "";
+        return `<div class="fit-chart"><svg viewBox="0 0 ${W_} ${H_}" class="w-full" role="img" aria-label="${esc(o.label)}">${defs}${f.grid}${xl}${bars}${av}</svg><div class="fit-readout text-xs text-gray-500 min-h-[1rem] mt-1">Tap a bar for details${o.avg ? " · dashed line = " + (o.avgLabel || "average") : ""}${o.hint ? " · " + o.hint : ""}</div></div>`;
       }
       const card = (title, sub, body, why, head) => `<section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 sm:p-5"><div class="flex items-baseline justify-between gap-3"><h3 class="font-semibold">${title}</h3>${head ? `<div class="text-right whitespace-nowrap"><span class="text-lg font-bold">${head[0]}</span>${head[1] ? `<span class="block text-[11px] text-gray-500 -mt-0.5">${head[1]}</span>` : ""}</div>` : ""}</div>${sub ? `<p class="text-xs text-gray-500 mt-0.5 mb-3">${sub}</p>` : '<div class="mb-3"></div>'}${body}${why ? `<p class="mt-3 border-l-2 border-brand-400 pl-3 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">${esc(why)}</p>` : ""}</section>`;
       const tile = (v, l, d, goodUp) => { const cls = d == null || Math.abs(d) < 0.5 ? "text-gray-500" : (goodUp == null ? "text-gray-500" : (d > 0) === goodUp ? "text-green-600 dark:text-green-400" : "text-orange-600 dark:text-orange-400"); return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900 px-3 py-2.5"><div class="text-xl font-bold leading-tight">${v}</div><div class="text-[11px] text-gray-500">${l}</div>${d == null ? "" : `<div class="text-[11px] font-semibold ${cls}">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(Math.round(d))}% vs previous 4 weeks</div>`}</div>`; };
@@ -8352,7 +8383,7 @@
       }
       function page() {
         const log = RunLog.load(), G = window.MatRobGarmin, conn = G && G.connected();
-        HEAT = heatFit(log);
+        HEAT = null; // heat adjustment removed; hot runs (25°C+) are simply left out of the efficiency chart
         const last = +(localStorage.getItem("mrLastSync") || 0), ago = last ? Math.max(1, Math.round((Date.now() - last) / 60000)) : null;
         const agoTxt = ago == null ? "Not synced yet" : ago < 60 ? `Synced ${ago} min ago` : ago < 1440 ? `Synced ${Math.round(ago / 60)} h ago` : `Synced ${Math.round(ago / 1440)} d ago`;
         const head = `<div class="mb-3"><div><h2 class="text-2xl font-bold">My fitness</h2><p class="text-sm text-gray-500">Trends from your analysed runs</p></div></div>`;
@@ -8381,32 +8412,22 @@
         const effPts = easy.map(e => ({ x: e.id, y: adjEf(e), t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · ${e.ef.toFixed(2)} m/beat${T(e) != null ? " · " + T(e) + "°C" : ""}${HEAT && T(e) != null ? " · heat-adjusted " + adjEf(e).toFixed(2) : ""}` }));
         let effWhy = "Higher means more distance per heartbeat, so fitter.";
         if (effPts.length >= 6) { const h = Math.floor(effPts.length / 2), a = mean(effPts.slice(0, h).map(p => p.y)), b = mean(effPts.slice(-h).map(p => p.y)), ch = (b - a) / a * 100; effWhy = `${a.toFixed(2)} to ${b.toFixed(2)} metres per beat (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%). ` + (ch >= 3 ? "Your aerobic fitness is improving." : ch <= -3 ? "It has slipped: check recent load and sleep." : "Flat, which is normal noise.") + (HEAT ? " Adjusted to a 15°C day." : ""); }
-        // Heat
-        const hp = log.filter(e => e.kind === "steady" && e.ef && e.dist >= 4000 && T(e) != null);
-        const rng = hp.length ? Math.max(...hp.map(e => T(e))) - Math.min(...hp.map(e => T(e))) : 0;
-        let heatBody = `<p class="text-sm text-gray-500">${hp.length >= 10 && rng >= 6 ? `No clear heat pattern in your ${hp.length} runs yet (${Math.min(...hp.map(e => T(e)))} to ${Math.max(...hp.map(e => T(e)))}°C), so efficiency is not being adjusted.` : `Needs about 10 steady runs with weather recorded and a spread of at least 6°C to measure how heat affects you. Temperatures come from the weather at your run's location. You have ${hp.length}${hp.length ? " from " + Math.min(...hp.map(e => T(e))) + " to " + Math.max(...hp.map(e => T(e))) + "°C" : ""}.`}</p>`, heatWhy = "Hotter runs cost more heartbeats at the same pace.";
-        if (HEAT) { heatBody = scatter(hp.map(e => ({ x: T(e), y: e.ef, t: `${fmtDate(e.id)} · ${T(e)}°C · ${e.ef.toFixed(2)} m/beat` })), HEAT); heatWhy = `Each extra 1°C costs about ${HEAT.pctPerC.toFixed(1)}% efficiency, so a 30°C run is about ${(HEAT.pctPerC * 15).toFixed(0)}% less efficient than at 15°C. A higher summer heart rate is expected. Efficiency is adjusted for this.`; }
         // Reps on target
         const qs = log.filter(e => e.kind === "reps" && e.repsN >= 2);
         const qBars = qs.slice(-12).map(e => ({ x: e.id, y: Math.round(e.repsOk / e.repsN * 100), t: `${esc(e.title || "Session")} · ${e.repsOk} of ${e.repsN} reps on target${e.meanOff != null ? " · " + (e.meanOff < 0 ? "" : "+") + e.meanOff.toFixed(1) + " s/km vs target" : ""}` }));
         let qWhy = "On target means within 2 s/km of the plan. Higher is better.";
         if (qBars.length >= 3) { const lastN = qs.slice(-4), avgOk = mean(lastN.map(e => e.repsOk / e.repsN)) * 100, offs = lastN.filter(e => e.meanOff != null).map(e => e.meanOff), mo = offs.length ? mean(offs) : null; qWhy = `Last ${lastN.length} sessions: ${Math.round(avgOk)}% of reps on target` + (mo == null || Math.abs(mo) < 2 ? ", right on pace. " : `, averaging ${Math.abs(mo).toFixed(0)} s/km ${mo < 0 ? "faster" : "slower"}. `) + (mo != null && mo <= -3 ? "Paces may be too easy now." : mo != null && mo >= 4 ? "Paces may be too hard, or you're fatigued." : ""); }
-        // Drift
-        const dr = log.filter(e => e.drift != null && e.kind === "steady").slice(-24), drPts = dr.map(e => ({ x: e.id, y: e.drift, t: `${esc(e.title || "Run")} · ${(e.dist / 1000).toFixed(1)} km · drift ${e.drift.toFixed(1)}%${T(e) != null ? " · " + T(e) + "°C" : ""}` }));
-        let drWhy = "Drift is how much pace-to-heart-rate slips in the second half. Under 5% is good.";
-        if (drPts.length >= 4) { const l5 = drPts.slice(-5), hi = l5.filter(p => p.y > 5).length; drWhy = `Last ${l5.length} runs drifted ${mean(l5.map(p => p.y)).toFixed(1)}% on average (${hi} over 5%). ` + (hi >= 3 ? "Often heat, fuel or starting too fast." : "Your aerobic base looks solid."); }
         // Recent runs
         const rr = log.slice(-5).reverse().map(e => `<tr class="border-t border-gray-100 dark:border-gray-800"><td class="py-1.5 pr-2 whitespace-nowrap">${fmtDate(e.id)}</td><td class="pr-2 truncate max-w-[7rem]">${esc(e.title || "Run")}</td><td class="pr-2 whitespace-nowrap">${(e.dist / 1000).toFixed(1)} km</td><td class="pr-2 whitespace-nowrap">${fp(e.pace)}</td><td class="pr-2">${e.hr || "–"}</td><td>${e.load != null ? e.load : "–"}</td></tr>`).join("");
         const runs = `<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-gray-500"><th class="pb-1 pr-2 font-medium">Date</th><th class="pr-2 font-medium">Run</th><th class="pr-2 font-medium">Dist</th><th class="pr-2 font-medium">Pace</th><th class="pr-2 font-medium">HR</th><th class="font-medium">Load</th></tr></thead><tbody>${rr}</tbody></table></div>`;
         const fp1 = v => v.toFixed(2), grid = "grid gap-4 lg:grid-cols-2";
-        const lastQ = qBars.slice(-4), effLast = effPts.slice(-4), drLast = drPts.slice(-5);
+        const lastQ = qBars.slice(-4), effLast = effPts.slice(-4);
         const H = {
           load: lastW ? [Math.round(lastW.load) + " pts", "last week"] : null,
           dist: done.length ? [kmAvg.toFixed(0) + " km", "per week"] : null,
           eff: effLast.length ? [mean(effLast.map(p => p.y)).toFixed(2), "m per beat"] : null,
           q: lastQ.length ? [Math.round(mean(lastQ.map(p => p.y))) + "%", "reps on target"] : null,
-          heat: HEAT ? [HEAT.pctPerC.toFixed(1) + "%", "per °C"] : null,
-          drift: drLast.length ? [mean(drLast.map(p => p.y)).toFixed(1) + "%", "avg drift"] : null
+          _: null
         };
         const tabs = [["overview", "Overview"], ["training", "Training"], ["fitness", "Fitness"], ["recovery", "Recovery"]];
         if (!tabs.some(t => t[0] === fitTab)) fitTab = "overview";
@@ -8419,10 +8440,9 @@
           + card("Weekly distance", "Kilometres per week, Mon to Sun", barChart({ bars: distBars, avg: kmAvg, avgLabel: "average", fmt: v => Math.round(v), label: "Weekly distance" }), distWhy, H.dist)
           + zoneCard(log) + `</div>`;
         else if (fitTab === "fitness") bodyHtml = `<div class="${two}">`
-          + card("Easy-run efficiency", "Metres per heartbeat on steady runs of 4 km or more", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy, H.eff)
+          + card("Easy-run efficiency", "Metres per heartbeat on steady runs of 4 km or more · runs over 25°C left out", lineChart({ pts: effPts.slice(-40), fmt: fp1, label: "Easy-run efficiency" }), effWhy, H.eff)
           + card("Pace accuracy", "Share of reps on target, per quality session", barChart({ bars: qBars, max: 100, fmt: v => v + "%", label: "Reps on target" }), qWhy, H.q)
-          + card("Heat and heart rate", "Air temperature at the run vs efficiency · weather from Open-Meteo (date and ~1 km location only)", heatBody, heatWhy, H.heat)
-          + card("Heart-rate drift", "Second half vs first half of steady runs · orange line = 5%", lineChart({ pts: drPts, fmt: v => v.toFixed(0) + "%", ref: { v: 5, label: "5%" }, label: "Heart-rate drift" }), drWhy, H.drift) + `</div>`;
+          + `</div>`;
         else if (fitTab === "recovery") bodyHtml = recoveryCard() || card("Recovery and readiness", "", `<p class="text-sm text-gray-500">No sleep or HRV data yet. Sync from Garmin (choose 6 months once) and it appears here, if your watch records it.</p>`, "");
         else bodyHtml = tiles + `<div class="space-y-4">${fit}${sums}${rcard}</div>` + `<p class="text-[11px] text-gray-500 mt-4">The app can't see sleep, stress or illness beyond what your watch records, so causes are likely, not certain. Runs only; gym work isn't included.</p>`;
         return head + syncBar + strip + bodyHtml;
@@ -9549,7 +9569,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.38";
+    const APP_VERSION = "4.40";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -10315,20 +10335,221 @@
     $("gsModal").addEventListener("click", e => { if (e.target.id === "gsModal") close(); });
   })();
 
+
+    // ---------- Calendar and Today strip: runs from saved plans plus gym sessions ----------
+    const Cal = (() => {
+      const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], WDF = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+      const pad = n => String(n).padStart(2, "0");
+      const dk = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      const startOf = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+      const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+      const mondayOf = d => addD(startOf(d), -((d.getDay() + 6) % 7));
+      const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      let view = startOf(new Date()); view.setDate(1);
+      let sel = dk(new Date());
+
+      const TYPE = { easy: "Easy run", long: "Long run", short: "Speed", medium: "Quality", tempo: "Tempo", race: "Race" };
+
+      function gather() {
+        const map = {};
+        const put = (k, e) => { (map[k] = map[k] || []).push(e); };
+        let plans = []; try { plans = loadSavedPlans(); } catch (e) {}
+        plans.forEach(p => {
+          (p.weeks || []).forEach((w, wi) => (w.days || []).forEach((d, di) => {
+            if (!d.date || d.type === "rest") return;
+            const dt = new Date(d.date); if (isNaN(dt)) return;
+            put(dk(dt), { kind: d.type === "race" ? "race" : "run", plan: p.id, planName: p.meta && p.meta.summary, w: wi, d: di, type: d.type, title: d.title, km: d.km, done: !!d.done, steps: d.steps || [] });
+          }));
+          if (p.meta && p.meta.raceDate) {
+            const rd = new Date(p.meta.raceDate + "T12:00:00");
+            const key = dk(rd);
+            if (!isNaN(rd) && !(map[key] || []).some(e => e.kind === "race")) put(key, { kind: "race", plan: p.id, title: (p.meta.raceLabel || "Race") + " race day", km: p.meta.raceKm, done: false, steps: [] });
+          }
+        });
+        // Gym: the newest saved gym plan. Its "current week" (as set in My plans) is placed on this calendar week.
+        try {
+          const G = window.__gym; if (G && G.loadSaved) {
+            const all = G.loadSaved().slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), sp = all[0];
+            if (sp && sp.params) {
+              const built = G.buildPlan(sp.params), cur = sp.week || 1, mon0 = mondayOf(new Date());
+              built.forEach((W, wi) => {
+                const wk = wi + 1, mon = addD(mon0, (wk - cur) * 7);
+                W.sessions.forEach(S => {
+                  const pre = wk + "|" + S.si + "|", logged = Object.keys(sp.log || {}).some(k => k.indexOf(pre) === 0 && (sp.log[k].sets || []).some(s => s.w > 0 || s.r > 0));
+                  put(dk(addD(mon, S.day)), { kind: "gym", sp: sp.id, w: wk, title: S.title, n: S.exs.length, names: S.exs.slice(0, 4).map(x => x.name), done: logged });
+                });
+              });
+            }
+          }
+        } catch (e) {}
+        return map;
+      }
+
+      const ICON = {
+        run: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.5" cy="4.5" r="1.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 21l3-6 3 2 1-6-3-2-3 2M13 11l3 3h3"/></svg>',
+        gym: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9v6m3-8v10m12-10v10m3-8v6M6 12h12"/></svg>',
+        flag: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg>',
+        check: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+      };
+      const accent = e => e.kind === "gym" ? { bar: "bg-violet-500", chip: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300", dot: "bg-violet-500" }
+        : e.kind === "race" ? { bar: "bg-rose-500", chip: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300", dot: "bg-rose-500" }
+        : { bar: "bg-brand-600", chip: "bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200", dot: "bg-brand-600" };
+      const label = e => e.kind === "gym" ? "Gym" : e.kind === "race" ? "Race day" : (TYPE[e.type] || "Run");
+      const sub = e => e.kind === "gym" ? `${e.n} exercise${e.n === 1 ? "" : "s"}` : e.km ? `${(+e.km).toFixed(e.km % 1 ? 1 : 0)} km` : "";
+      const firstSteps = e => (e.steps || []).map(s => String(s).replace(/^\s*\d+\.\s*/, "").trim()).filter(Boolean).slice(0, 3);
+
+      function toggleDone(e) {
+        if (e.kind !== "run") return;
+        const plans = loadSavedPlans(), p = plans.find(x => x.id === e.plan); if (!p) return;
+        const d = p.weeks[e.w] && p.weeks[e.w].days[e.d]; if (!d) return;
+        d.done = !d.done; persistPlans(plans);
+      }
+      function openEvent(e) {
+        if (e.kind === "gym") { switchTab("myplans"); setTimeout(() => { try { window.__gym.openTrack(e.sp); } catch (x) {} }, 30); }
+        else { switchTab("myplans"); setTimeout(() => { try { openPlanForTracking(e.plan); } catch (x) {} }, 30); }
+      }
+
+      // ----- Today strip (top of every main page) -----
+      let todayEv = [];
+      function strip() {
+        const el = document.getElementById("todayStrip"); if (!el) return;
+        const map = gather(), now = new Date(), key = dk(now), ev = (map[key] || []).filter(e => e.kind !== "race" || true);
+        todayEv = ev;
+        const has = Object.keys(map).length > 0;
+        if (!has) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+        el.classList.remove("hidden");
+        let nextTxt = "";
+        if (!ev.length) {
+          for (let i = 1; i <= 21; i++) { const e2 = map[dk(addD(now, i))]; if (e2 && e2.length) { nextTxt = `Next up: ${i === 1 ? "tomorrow" : WD[(addD(now, i).getDay() + 6) % 7]}, ${e2.map(e => e.title).join(" + ")}`; break; } }
+        }
+        const rows = ev.length ? ev.map((e, i) => {
+          const a = accent(e);
+          return `<div class="flex items-center gap-3 py-2">
+            <span class="w-1 self-stretch rounded-full ${a.bar}"></span>
+            <div class="min-w-0 flex-1"><p class="text-[11px] font-semibold uppercase tracking-wide ${e.done ? "text-gray-400" : "text-gray-500 dark:text-gray-400"}">${label(e)}${sub(e) ? " · " + sub(e) : ""}</p>
+            <p class="text-sm font-semibold truncate ${e.done ? "line-through text-gray-400" : "text-gray-900 dark:text-gray-100"}">${esc(e.title)}</p></div>
+            ${e.kind === "race" ? "" : `<button type="button" data-ts-done="${i}" aria-label="${e.done ? "Mark not done" : "Mark done"}" class="shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition ${e.done ? "bg-green-500 border-green-500 text-white" : "border-gray-300 dark:border-gray-600 text-transparent hover:border-brand-500"}">${ICON.check}</button>`}
+          </div>`;
+        }).join("") : `<div class="py-2"><p class="text-sm font-semibold text-gray-900 dark:text-gray-100">Rest day</p>${nextTxt ? `<p class="text-xs text-gray-500 mt-0.5">${esc(nextTxt)}</p>` : ""}</div>`;
+        el.innerHTML = `<section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">
+          <div class="flex items-stretch">
+            <button type="button" data-ts-open class="shrink-0 w-[4.5rem] flex flex-col items-center justify-center bg-gradient-to-b from-brand-700 to-brand-900 text-white py-3" aria-label="Open calendar">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-white/70">${WD[(now.getDay() + 6) % 7]}</span>
+              <span class="text-2xl font-bold leading-none my-0.5">${now.getDate()}</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-white/70">${MON[now.getMonth()].slice(0, 3)}</span>
+            </button>
+            <div class="flex-1 min-w-0 px-4 py-1.5 divide-y divide-gray-100 dark:divide-gray-800">${rows}</div>
+            <button type="button" data-ts-open class="shrink-0 px-3 text-gray-400 hover:text-brand-600" aria-label="Open calendar"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+          </div></section>`;
+      }
+
+      // ----- Calendar page -----
+      function dayCell(map, d, inMonth) {
+        const k = dk(d), ev = map[k] || [], today = k === dk(new Date()), on = k === sel;
+        const runs = ev.filter(e => e.kind === "run"), gym = ev.filter(e => e.kind === "gym"), race = ev.some(e => e.kind === "race");
+        const dot = (cls, done) => `<span class="w-1.5 h-1.5 rounded-full ${done ? "bg-green-500" : cls}"></span>`;
+        const dots = (runs.length ? dot("bg-brand-600", runs.every(e => e.done)) : "") + (gym.length ? dot("bg-violet-500", gym.every(e => e.done)) : "") + (race ? `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>` : "");
+        const base = "relative flex flex-col items-center justify-center h-11 rounded-xl text-sm transition";
+        const state = on ? "bg-brand-600 text-white font-semibold shadow-sm" : today ? "ring-2 ring-brand-500 text-brand-700 dark:text-brand-300 font-semibold" : inMonth ? "text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800" : "text-gray-300 dark:text-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800/50";
+        return `<button type="button" data-cal-day="${k}" class="${base} ${state}" aria-label="${d.getDate()} ${MON[d.getMonth()]}${ev.length ? ", " + ev.length + " planned" : ""}"><span class="leading-none">${d.getDate()}</span><span class="flex gap-0.5 mt-1 h-1.5 ${on ? "[&>span]:ring-1 [&>span]:ring-white/70" : ""}">${dots}</span></button>`;
+      }
+      function detail(map) {
+        const ev = map[sel] || [], d = new Date(sel + "T12:00:00"), isToday = sel === dk(new Date());
+        const head = `<div class="flex items-baseline justify-between mb-3"><h3 class="text-base font-bold text-gray-900 dark:text-gray-100">${WDF[(d.getDay() + 6) % 7]} ${d.getDate()} ${MON[d.getMonth()]}</h3>${isToday ? '<span class="text-[11px] font-semibold uppercase tracking-wide text-brand-600">Today</span>' : ""}</div>`;
+        if (!ev.length) return head + `<div class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 px-4 py-6 text-center text-sm text-gray-500">Nothing planned. Rest, or add an easy run.</div>`;
+        return head + `<div class="space-y-3">` + ev.map((e, i) => {
+          const a = accent(e), st = firstSteps(e);
+          const body = e.kind === "gym" ? `<p class="text-xs text-gray-500 mt-1 leading-relaxed">${esc(e.names.join(" · "))}${e.n > 4 ? " · +" + (e.n - 4) + " more" : ""}</p>`
+            : st.length ? `<ul class="mt-1.5 space-y-0.5">${st.map(s => `<li class="text-xs text-gray-500 leading-relaxed truncate">${esc(s)}</li>`).join("")}</ul>` : "";
+          return `<article class="flex rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">
+            <span class="w-1.5 ${a.bar}"></span>
+            <div class="flex-1 min-w-0 p-3.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0"><span class="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${a.chip}">${e.kind === "gym" ? ICON.gym : e.kind === "race" ? ICON.flag : ICON.run}${label(e)}${sub(e) ? " · " + sub(e) : ""}</span>
+                <h4 class="mt-1.5 text-sm font-semibold ${e.done ? "line-through text-gray-400" : "text-gray-900 dark:text-gray-100"}">${esc(e.title)}</h4></div>
+                ${e.kind === "run" ? `<button type="button" data-cal-done="${i}" aria-label="${e.done ? "Mark not done" : "Mark done"}" class="shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition ${e.done ? "bg-green-500 border-green-500 text-white" : "border-gray-300 dark:border-gray-600 text-transparent hover:border-brand-500"}">${ICON.check}</button>` : e.kind === "gym" && e.done ? `<span class="shrink-0 text-[11px] font-semibold text-green-600">Logged</span>` : ""}
+              </div>${body}
+              ${e.kind === "race" ? "" : `<button type="button" data-cal-open="${i}" class="mt-2.5 text-xs font-semibold text-brand-600 hover:underline">${e.kind === "gym" ? "Open session to log sets" : "Open in plan"} →</button>`}
+            </div></article>`;
+        }).join("") + `</div>`;
+      }
+      function summary(map) {
+        const mon = mondayOf(new Date()); let runs = 0, km = 0, done = 0, gym = 0, gdone = 0;
+        for (let i = 0; i < 7; i++) (map[dk(addD(mon, i))] || []).forEach(e => { if (e.kind === "run") { runs++; km += +e.km || 0; if (e.done) done++; } else if (e.kind === "gym") { gym++; if (e.done) gdone++; } });
+        if (!runs && !gym) return "";
+        const tile = (v, l) => `<div class="flex-1 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm px-3 py-2.5"><p class="text-base font-bold leading-tight text-gray-900 dark:text-gray-100">${v}</p><p class="text-[11px] text-gray-500">${l}</p></div>`;
+        return `<div class="flex gap-2 mb-4">${tile(runs ? `${done}/${runs}` : "–", "runs this week")}${tile(km ? km.toFixed(0) + " km" : "–", "planned")}${tile(gym ? `${gdone}/${gym}` : "–", "gym sessions")}</div>`;
+      }
+      let lastEv = [];
+      function render() {
+        const root = document.getElementById("calendarRoot"); if (!root) return;
+        const map = gather(), first = new Date(view.getFullYear(), view.getMonth(), 1), start = mondayOf(first);
+        const weeks = Math.ceil((((first.getDay() + 6) % 7) + new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate()) / 7);
+        let cells = ""; for (let i = 0; i < weeks * 7; i++) { const d = addD(start, i); cells += dayCell(map, d, d.getMonth() === view.getMonth()); }
+        const nav = "w-9 h-9 rounded-full flex items-center justify-center text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800";
+        root.innerHTML = `
+          <div class="flex items-center justify-between mb-4">
+            <div><h2 class="text-2xl font-bold tracking-tight">Calendar</h2><p class="text-sm text-gray-500">Your runs and gym sessions</p></div>
+            <button type="button" data-cal-plans class="text-sm font-medium text-brand-600 hover:underline">All plans</button>
+          </div>
+          ${summary(map)}
+          <section class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm p-3 sm:p-4">
+            <div class="flex items-center justify-between mb-2">
+              <button type="button" data-cal-nav="-1" class="${nav}" aria-label="Previous month"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>
+              <div class="flex items-center gap-2"><span class="text-base font-semibold">${MON[view.getMonth()]} ${view.getFullYear()}</span><button type="button" data-cal-today class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-200">Today</button></div>
+              <button type="button" data-cal-nav="1" class="${nav}" aria-label="Next month"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="grid grid-cols-7 gap-1 mb-1">${WD.map(w => `<div class="text-center text-[11px] font-semibold uppercase tracking-wide text-gray-400 py-1">${w[0]}</div>`).join("")}</div>
+            <div class="grid grid-cols-7 gap-1">${cells}</div>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 text-[11px] text-gray-500">
+              <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-brand-600"></span>Run</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>Gym</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>Done</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Race</span>
+            </div>
+          </section>
+          <div id="calDetail" class="mt-5">${detail(map)}</div>
+          ${Object.keys(map).length ? "" : `<p class="text-sm text-gray-500 mt-4">Nothing here yet. Build a race plan or a gym plan and save it, and your sessions appear on the calendar.</p>`}`;
+        lastEv = map[sel] || [];
+      }
+      function open() { view = startOf(new Date()); view.setDate(1); sel = dk(new Date()); render(); }
+      function onTab(tab) {
+        const el = document.getElementById("todayStrip"); if (!el) return;
+        if (tab === "calendar" || tab === "devices" || tab === "human") { el.classList.add("hidden"); return; }
+        strip();
+      }
+      document.addEventListener("click", e => {
+        const t = e.target;
+        const b = t.closest && t.closest("[data-cal-day],[data-cal-nav],[data-cal-today],[data-cal-done],[data-cal-open],[data-cal-plans],[data-ts-open],[data-ts-done]"); if (!b) return;
+        if (b.hasAttribute("data-ts-open")) { switchTab("calendar"); return; }
+        if (b.hasAttribute("data-ts-done")) { const e2 = todayEv[+b.getAttribute("data-ts-done")]; if (e2) { toggleDone(e2); strip(); } return; }
+        if (b.hasAttribute("data-cal-plans")) { switchTab("myplans"); return; }
+        if (b.hasAttribute("data-cal-day")) { sel = b.getAttribute("data-cal-day"); const d = new Date(sel + "T12:00:00"); view = new Date(d.getFullYear(), d.getMonth(), 1); render(); return; }
+        if (b.hasAttribute("data-cal-nav")) { view = new Date(view.getFullYear(), view.getMonth() + (+b.getAttribute("data-cal-nav")), 1); render(); return; }
+        if (b.hasAttribute("data-cal-today")) { open(); return; }
+        if (b.hasAttribute("data-cal-done")) { const e2 = lastEv[+b.getAttribute("data-cal-done")]; if (e2) { toggleDone(e2); render(); } return; }
+        if (b.hasAttribute("data-cal-open")) { const e2 = lastEv[+b.getAttribute("data-cal-open")]; if (e2) openEvent(e2); }
+      });
+      document.addEventListener("DOMContentLoaded", () => setTimeout(() => strip(), 50));
+      return { open, strip, onTab, render, gather };
+    })();
+    window.Cal = Cal;
+
     // ---------- Bottom navigation (phones/tablets): drives the same tabs as the top nav ----------
     document.addEventListener("DOMContentLoaded", function () {
       const nav = document.getElementById("bottomNav"), wrap = document.getElementById("moreSheetWrap");
       if (!nav || !wrap || typeof switchTab !== "function") return;
-      const mainTabs = ["builder", "gym", "myplans", "fitness", "single"];
+      const mainTabs = ["builder", "gym", "calendar", "fitness", "single"];
       function sync(tab) {
         nav.querySelectorAll("[data-bn]").forEach(b => {
           const k = b.getAttribute("data-bn");
-          const on = k === "more" ? mainTabs.indexOf(tab) < 0 : k === tab;
+          const on = k === "more" ? (mainTabs.indexOf(tab) < 0 && tab !== "myplans") : (k === tab || (k === "calendar" && tab === "myplans"));
           if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
         });
       }
       const orig = switchTab;
-      switchTab = function (tab) { orig(tab); sync(tab); window.scrollTo({ top: 0 }); };
+      switchTab = function (tab) { orig(tab); sync(tab); if (window.Cal) window.Cal.onTab(tab); window.scrollTo({ top: 0 }); };
       const closeMore = () => wrap.classList.remove("open");
       nav.addEventListener("click", e => {
         const b = e.target.closest("[data-bn]"); if (!b) return;
@@ -10349,7 +10570,7 @@
   <nav id="bottomNav" class="no-print" aria-label="Main">
     <button type="button" data-bn="builder"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg><span>Race plan</span></button>
     <button type="button" data-bn="gym"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9v6m3-8v10m12-10v10m3-8v6M6 12h12"/></svg><span>Gym</span></button>
-    <button type="button" data-bn="myplans"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V4m8 3V4M4 9h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zm4 9l2 2 4-4"/></svg><span>My plans</span></button>
+    <button type="button" data-bn="calendar"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V4m8 3V4M4 9h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zm4 9l2 2 4-4"/></svg><span>Calendar</span></button>
     <button type="button" data-bn="fitness"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></svg>Fitness</button>
     <button type="button" data-bn="single"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.5" cy="4.5" r="1.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 9l-3.2 3.2 3 2.3-1.3 5.5M10.3 12.2L7 13.5M13.5 9l3.5 2.5 3 .5M13.3 14.5l3.4 1.5 1.3 3"/></svg><span>Workout</span></button>
     <button type="button" data-bn="more" aria-haspopup="dialog"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span></button>
@@ -10358,6 +10579,7 @@
     <div id="moreBackdrop"></div>
     <div id="moreSheet">
       <div class="mx-auto w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mb-2"></div>
+      <button type="button" class="more-item" data-more="myplans"><span>My plans<small>Saved running and gym plans, tick off sessions</small></span><span aria-hidden="true">›</span></button>
       <button type="button" class="more-item" data-more="easy"><span>Easy pace<small>Find your easy and long-run pace</small></span><span aria-hidden="true">›</span></button>
       <button type="button" class="more-item" data-more="zones"><span>Training zones<small>Your pace and heart-rate zones</small></span><span aria-hidden="true">›</span></button>
       <button type="button" class="more-item" data-more="warmup"><span>Warm-up &amp; cool-down<small>Routines before and after runs</small></span><span aria-hidden="true">›</span></button>
