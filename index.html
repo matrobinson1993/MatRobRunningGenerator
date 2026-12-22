@@ -9575,7 +9575,7 @@
 
     // ========== APP VERSION + UPDATE NOTICE ==========
     // Bump this when you ship a new build (also bump CACHE_VERSION in sw.js).
-    const APP_VERSION = "4.41";
+    const APP_VERSION = "4.42";
 
     (function initAppVersion() {
       const badge = document.getElementById("appVersionBadge");
@@ -10062,14 +10062,26 @@
 
     // ---------- run a job in the user's sender repo and wait for its result ----------
     async function dispatch(conn, inputs) {
-      const since = Date.now() - 15000;
+      // Runs that already exist are ignored, so a job can only ever pick up the run it started itself
+      let seen = 0;
+      try { seen = Math.max(0, ...((await gh("GET", `/repos/${conn.owner}/${conn.repo}/actions/workflows/send.yml/runs?per_page=10&event=workflow_dispatch`, null, conn.token)).data.workflow_runs || []).map(r => r.id)); } catch (e) {}
       await waitFor(async () => { await gh("POST", `/repos/${conn.owner}/${conn.repo}/actions/workflows/send.yml/dispatches`, { ref: conn.branch, inputs }, conn.token); return true; }, 10, 3000);
       return waitFor(async () => {
         const runs = (await gh("GET", `/repos/${conn.owner}/${conn.repo}/actions/workflows/send.yml/runs?per_page=5&event=workflow_dispatch`, null, conn.token)).data.workflow_runs || [];
-        return runs.find(r => Date.parse(r.created_at) >= since);
+        return runs.filter(r => r.id > seen).sort((a, b) => a.id - b.id)[0];
       }, 40, 3000);
     }
-    async function runJob(conn, inputs, onStatus) {
+    // Only one Garmin job at a time. Two at once (auto-sync plus a run analysis, say) used to
+    // attach to each other's GitHub run, and one of them then found no result file.
+    let _garminQ = Promise.resolve(), _garminWaiting = 0;
+    function runJob(conn, inputs, onStatus) {
+      if (_garminWaiting) onStatus("Waiting for the earlier Garmin task…");
+      _garminWaiting++;
+      const p = _garminQ.then(() => runJobNow(conn, inputs, onStatus));
+      _garminQ = p.catch(() => {}).then(() => { _garminWaiting--; });
+      return p;
+    }
+    async function runJobNow(conn, inputs, onStatus) {
       const run = await dispatch(conn, inputs), t0 = Date.now();
       let r;
       while (true) {
@@ -10083,8 +10095,8 @@
       const res = await waitFor(async () => {
         const f = await gh("GET", `/repos/${conn.owner}/${conn.repo}/contents/results/${inputs.job}.json?ref=${conn.branch}&t=${Date.now()}`, null, conn.token);
         return JSON.parse(decodeURIComponent(escape(atob(f.data.content.replace(/\n/g, "")))));
-      }, 10, 2500).catch(() => null);
-      return res || { status: "error", message: r.conclusion === "success" ? "The run finished but its result couldn't be read." : "The run stopped with an error.", url: r.html_url };
+      }, 24, 2500).catch(() => null);
+      return res || { status: "error", message: r.conclusion === "success" ? "The run finished but its result couldn't be read. Tap Sync to try again." : "The run stopped with an error.", url: r.html_url };
     }
 
     // ---------- UI ----------
